@@ -1,0 +1,5189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>عيد ميلادك 🎂</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;600;700&family=Playfair+Display:ital,wght@0,700;1,700&family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Poppins:wght@300;400;600;700;900&family=Tajawal:wght@300;400;700;900&display=swap" rel="stylesheet" />
+
+  <!-- canvas-confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <style>
+    /* ── Design Tokens ───────────────────────────────────────────── */
+    :root {
+      /* Brand Colors */
+      --color-coral:  #FF6B6B;
+      --color-yellow: #FFD93D;
+      --color-mint:   #6BCB77;
+      --color-blue:   #4D96FF;
+      --color-purple: #C77DFF;
+
+      /* Semantic */
+      --color-bg:      #0a0a0a;
+      --color-surface: #1a1a1a;
+      --color-text:    #ffffff;
+      --color-muted:   rgba(255, 255, 255, 0.6);
+
+      /* Typography */
+      --font-latin:  'Poppins', sans-serif;
+      --font-arabic: 'Tajawal', sans-serif;
+
+      /* Transitions */
+      --transition-speed:  600ms;
+      --transition-easing: cubic-bezier(0.77, 0, 0.175, 1);
+
+      /* Camera (runtime-mutated by CameraManager) */
+      --camera-scale:      1;
+      --camera-blur:       0px;
+      --camera-brightness: 1;
+      --camera-vignette:   0;
+
+      /* Z-index scale */
+      --z-section:  10;
+      --z-overlay:  20;
+      --z-camera:   30;
+      --z-ui:       40;
+
+      /* Safe area */
+      --safe-top:    env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left:   env(safe-area-inset-left, 0px);
+      --safe-right:  env(safe-area-inset-right, 0px);
+    }
+
+    /* ── Reset ───────────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--color-bg);
+      font-family: var(--font-arabic);
+      color: var(--color-text);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      touch-action: none; /* prevent scroll bounce on iPad */
+      user-select: none;
+    }
+
+    /* ── Viewport (root container) ───────────────────────────────── */
+    .viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      transform: scale(var(--camera-scale));
+      transition:
+        transform 0.4s ease;
+    }
+
+    /* ── Section Layer ───────────────────────────────────────────── */
+    .section {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      will-change: transform;
+      z-index: var(--z-section);
+      /* transition is set programmatically — only when not prefers-reduced-motion */
+    }
+
+    .section--above  { transform: translateY(-100%); }
+    .section--active { transform: translateY(0); }
+    .section--below  { transform: translateY(100%); }
+
+    .section--transitioning {
+      transition: transform var(--transition-speed) var(--transition-easing);
+    }
+
+    /* ── Overlay Layer ───────────────────────────────────────────── */
+    #overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: var(--z-overlay);
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    #overlay-layer > * {
+      position: absolute;
+      inset: 0;
+    }
+
+    #confetti-canvas {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Camera Layer ────────────────────────────────────────────── */
+    #camera-layer {
+      position: absolute;
+      inset: 0;
+      z-index: var(--z-camera);
+      pointer-events: none;
+      /* vignette: radial gradient, opacity driven by --camera-vignette */
+      background: radial-gradient(
+        ellipse at center,
+        transparent 50%,
+        rgba(0, 0, 0, 0.8) 100%
+      );
+      opacity: var(--camera-vignette);
+      transition: opacity 0.6s ease;
+    }
+
+    /* ── UI Layer ────────────────────────────────────────────────── */
+    #ui-layer {
+      position: absolute;
+      inset: 0;
+      z-index: var(--z-ui);
+      pointer-events: none;
+    }
+
+    #ui-layer > * {
+      pointer-events: auto;
+    }
+
+    /* ── Utility classes ─────────────────────────────────────────── */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .no-transition {
+      transition: none !important;
+    }
+
+    /* ── Countdown Section ───────────────────────────────────────────── */
+    .cd-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--color-bg);
+      overflow: hidden;
+    }
+
+    .cd-number {
+      position: relative;
+      font-family: var(--font-latin);
+      font-size: clamp(140px, 35vw, 280px);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.05em;
+      text-shadow: 0 0 40px currentColor, 0 0 80px currentColor;
+      user-select: none;
+      opacity: 0;
+    }
+
+    /* Warm gradient that fades in behind the birthday card */
+    .cd-bg-warm {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(145deg, #12062b 0%, #2a0d3e 35%, #3d0f2c 65%, #1a061a 100%);
+      opacity: 0;
+      transition: opacity 1.4s ease;
+      pointer-events: none;
+    }
+    .cd-bg-warm--visible { opacity: 1; }
+
+    /* Birthday card */
+    .cd-card {
+      position: relative;
+      width: min(440px, 88vw);
+      opacity: 0;
+      transform: scale(0.92) translateY(24px);
+      pointer-events: none;
+    }
+    .cd-card--visible {
+      animation: cd-card-in 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .cd-card-glow {
+      position: absolute;
+      inset: -50px;
+      background: radial-gradient(ellipse at 50% 45%,
+        rgba(199, 125, 255, 0.40) 0%,
+        rgba(255, 107, 107, 0.20) 45%,
+        transparent 70%);
+      filter: blur(36px);
+      pointer-events: none;
+    }
+    .cd-card-inner {
+      position: relative;
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 28px;
+      padding: clamp(36px, 8vw, 54px) clamp(28px, 7vw, 46px);
+      text-align: center;
+      box-shadow:
+        0 12px 60px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.10),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .cd-card-heading {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(28px, 6.5vw, 44px);
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      direction: ltr;
+    }
+    .cd-card-name {
+      display: block;
+      color: #f9a8d4;
+      font-size: clamp(36px, 8.5vw, 56px);
+    }
+    .cd-card-divider {
+      width: 56px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+      margin: 22px auto;
+    }
+    .cd-card-arabic {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(15px, 3.5vw, 20px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.82);
+      line-height: 2;
+      direction: rtl;
+      letter-spacing: 0.01em;
+    }
+
+    @keyframes cd-bounce-in {
+      0%   { transform: scale(0.08) rotate(-12deg); opacity: 0; }
+      55%  { transform: scale(1.38) rotate(5deg);   opacity: 1; }
+      75%  { transform: scale(0.93) rotate(-2deg); }
+      90%  { transform: scale(1.06) rotate(1deg);  }
+      100% { transform: scale(1)    rotate(0deg);  }
+    }
+
+    @keyframes cd-exit {
+      0%   { transform: scale(1);    opacity: 1; }
+      100% { transform: scale(0.72); opacity: 0; }
+    }
+
+    @keyframes cd-card-in {
+      0%   { opacity: 0; transform: scale(0.92) translateY(24px); }
+      100% { opacity: 1; transform: scale(1)    translateY(0); }
+    }
+
+    /* ── Intro Section ──────────────────────────────────────────── */
+    .in-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Animated gradient background */
+    .in-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(145deg,
+        #0d0520 0%,
+        #1e0a38 20%,
+        #2c1050 40%,
+        #1a0830 60%,
+        #280b3a 80%,
+        #0d0520 100%);
+      background-size: 400% 400%;
+      animation: in-gradient-shift 16s ease infinite;
+    }
+
+    @keyframes in-gradient-shift {
+      0%, 100% { background-position: 0%   50%; }
+      33%       { background-position: 100% 30%; }
+      66%       { background-position: 60%  100%; }
+    }
+
+    /* Floating sparkles */
+    .in-particles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .in-spark {
+      position: absolute;
+      color: rgba(249, 168, 212, 0.55);
+      opacity: 0;
+      animation: in-float var(--dur, 9s) var(--delay, 0s) ease-in-out infinite;
+      user-select: none;
+      will-change: transform, opacity;
+    }
+
+    @keyframes in-float {
+      0%   { opacity: 0;   transform: translateY(0)     scale(0.5) rotate(0deg); }
+      12%  { opacity: 0.8; }
+      50%  { opacity: 0.4; transform: translateY(-80px)  scale(1)   rotate(180deg); }
+      88%  { opacity: 0.8; }
+      100% { opacity: 0;   transform: translateY(-160px) scale(0.5) rotate(360deg); }
+    }
+
+    /* Content stack */
+    .in-content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: clamp(40px, 10vw, 80px) clamp(24px, 6vw, 48px);
+    }
+
+    .in-heading {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(44px, 11vw, 76px);
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin: 0 0 24px;
+      direction: ltr;
+      opacity: 0;
+      transform: translateY(28px);
+    }
+    .in-heading--visible {
+      animation: in-slide-up 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .in-subtitle {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(17px, 4vw, 24px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.72);
+      line-height: 1.9;
+      margin: 0 0 52px;
+      direction: rtl;
+      max-width: 360px;
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    .in-subtitle--visible {
+      animation: in-slide-up 800ms cubic-bezier(0.22, 1, 0.36, 1) 220ms forwards;
+    }
+
+    .in-btn {
+      font-family: 'Plus Jakarta Sans', 'Alexandria', sans-serif;
+      font-size: clamp(16px, 3.8vw, 21px);
+      font-weight: 600;
+      color: #180428;
+      background: linear-gradient(135deg, #f9a8d4 0%, #e879f9 55%, #c084fc 100%);
+      border: none;
+      border-radius: 100px;
+      padding: clamp(16px, 3vw, 20px) clamp(40px, 9vw, 64px);
+      cursor: pointer;
+      direction: rtl;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      transform: translateY(20px);
+      box-shadow:
+        0 4px 28px rgba(232, 121, 249, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .in-btn:active {
+      transform: scale(0.96) !important;
+    }
+    .in-btn--visible {
+      animation:
+        in-slide-up  800ms cubic-bezier(0.22, 1, 0.36, 1) 460ms forwards,
+        in-btn-pulse 3s   ease-in-out                     1400ms infinite;
+    }
+
+    @keyframes in-slide-up {
+      0%   { opacity: 0; transform: translateY(24px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes in-btn-pulse {
+      0%, 100% {
+        box-shadow: 0 4px 28px rgba(232, 121, 249, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow:
+          0 6px 40px rgba(232, 121, 249, 0.60),
+          0 0 0 10px rgba(232, 121, 249, 0.10),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1.028);
+      }
+    }
+
+    /* ── LevelUp (20 Years) Section ─────────────────────────── */
+    .lv-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .lv-bg {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      min-height: 100%;
+      background: linear-gradient(148deg,
+        #14051f 0%, #250b38 22%, #331050 45%, #1e0832 68%, #27093e 100%);
+      background-size: 400% 400%;
+      animation: lv-bg-shift 18s ease infinite;
+      pointer-events: none;
+    }
+
+    @keyframes lv-bg-shift {
+      0%, 100% { background-position: 0%   50%; }
+      40%       { background-position: 100% 20%; }
+      70%       { background-position: 55%  100%; }
+    }
+
+    .lv-inner {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+      padding: clamp(52px, 11vw, 80px) clamp(24px, 6vw, 44px) clamp(64px, 13vw, 96px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .lv-heading {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(28px, 6.5vw, 44px);
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+      text-align: center;
+      margin: 0 0 20px;
+      direction: ltr;
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    .lv-heading--visible {
+      animation: lv-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .lv-subtitle {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(14px, 3.4vw, 18px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.62);
+      line-height: 2;
+      text-align: center;
+      direction: rtl;
+      margin: 0 0 48px;
+      max-width: 400px;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    .lv-subtitle--visible {
+      animation: lv-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards;
+    }
+
+    /* ── Ribbon ──────────────────────────────────────────────── */
+    .lv-ribbon-wrap {
+      width: 100%;
+      margin-bottom: 52px;
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    .lv-ribbon-wrap--visible {
+      animation: lv-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .lv-ribbon-label {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.35);
+      text-align: left;
+      margin-bottom: 12px;
+      direction: ltr;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .lv-xp-pct {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(28px, 6vw, 40px);
+      font-weight: 700;
+      color: #f9a8d4;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    .lv-xp-label-text {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.35);
+    }
+    .lv-ribbon-track {
+      width: 100%;
+      height: 52px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 100px;
+      position: relative;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06);
+      overflow: hidden;
+    }
+    .lv-ribbon-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 100px;
+      background: linear-gradient(90deg, #7e22ce 0%, #a855f7 40%, #d946ef 70%, #f9a8d4 100%);
+      background-size: 200% 100%;
+      animation: lv-xp-shimmer 3s linear 1 forwards;
+      position: relative;
+      box-shadow: 0 0 24px 4px rgba(217, 70, 239, 0.55), inset 0 1px 0 rgba(255,255,255,0.22);
+      will-change: width;
+    }
+    @keyframes lv-xp-shimmer {
+      0%   { background-position: 100% 0; }
+      100% { background-position: -100% 0; }
+    }
+    .lv-ribbon-fill::after {
+      content: '';
+      position: absolute;
+      right: -4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff 0%, #f9a8d4 45%, rgba(249,168,212,0) 100%);
+      box-shadow: 0 0 14px 6px rgba(249,168,212,0.7);
+    }
+    .lv-xp-sparkle {
+      position: absolute;
+      font-size: 13px;
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .lv-xp-sparkle--on {
+      animation: lv-sparkle-float 2.2s ease-in-out infinite;
+    }
+    @keyframes lv-sparkle-float {
+      0%,100% { opacity: 0.7; transform: translateY(0px) scale(1); }
+      50%      { opacity: 1;   transform: translateY(-8px) scale(1.15); }
+    }
+
+    /* ── Cards ───────────────────────────────────────────────── */
+    .lv-cards {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 48px;
+    }
+
+    .lv-card {
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 22px;
+      padding: clamp(20px, 5vw, 26px) clamp(14px, 4vw, 20px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(20px);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+    .lv-card--visible {
+      animation: lv-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .lv-card-emoji {
+      font-size: clamp(26px, 6.5vw, 36px);
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+    .lv-card-value {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(26px, 6.5vw, 38px);
+      font-weight: 700;
+      color: #fff;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .lv-card-label {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(12px, 2.8vw, 14px);
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.50);
+      line-height: 1.4;
+    }
+    .lv-card-label--ar {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(13px, 3vw, 15px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.65);
+      line-height: 1.9;
+      direction: rtl;
+    }
+
+    /* ── Continue button ─────────────────────────────────────── */
+    .lv-btn-wrap {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    .lv-btn-wrap--visible {
+      animation: lv-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .lv-btn {
+      font-family: 'Plus Jakarta Sans', 'Alexandria', sans-serif;
+      font-size: clamp(16px, 3.8vw, 20px);
+      font-weight: 600;
+      color: #180428;
+      background: linear-gradient(135deg, #f9a8d4 0%, #e879f9 55%, #c084fc 100%);
+      border: none;
+      border-radius: 100px;
+      padding: clamp(16px, 3vw, 20px) clamp(44px, 10vw, 68px);
+      cursor: pointer;
+      direction: rtl;
+      letter-spacing: 0.01em;
+      box-shadow:
+        0 4px 28px rgba(232, 121, 249, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      animation: lv-btn-pulse 3s ease-in-out 500ms infinite;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .lv-btn:active { transform: scale(0.96); }
+
+    @keyframes lv-rise {
+      0%   { opacity: 0; transform: translateY(24px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes lv-btn-pulse {
+      0%, 100% {
+        box-shadow:
+          0 4px 28px rgba(232, 121, 249, 0.38),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow:
+          0 6px 40px rgba(232, 121, 249, 0.58),
+          0 0 0 10px rgba(232, 121, 249, 0.10),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1.026);
+      }
+    }
+
+    /* ── Gallery Section ────────────────────────────────────── */
+    .gl-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .gl-bg {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      min-height: 100%;
+      background: linear-gradient(155deg,
+        #080414 0%, #150830 30%, #1c0a2a 60%, #100620 100%);
+      pointer-events: none;
+    }
+
+    .gl-inner {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 640px;
+      padding: clamp(44px, 10vw, 68px) 0 clamp(56px, 12vw, 88px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Header */
+    .gl-header {
+      text-align: center;
+      padding: 0 clamp(24px, 6vw, 40px);
+      margin-bottom: 28px;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    .gl-header--visible {
+      animation: gl-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .gl-heading {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(24px, 5.5vw, 38px);
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+      direction: ltr;
+    }
+    .gl-subtitle {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(13px, 3vw, 16px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.50);
+      direction: rtl;
+      margin: 0;
+    }
+
+    /* Photo stage */
+    .gl-stage {
+      position: relative;
+      width: 88%;
+      max-width: 560px;
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    .gl-stage--visible {
+      animation: gl-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards;
+    }
+
+    .gl-photo-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 24px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.04);
+      box-shadow:
+        0 20px 64px rgba(0, 0, 0, 0.60),
+        0 4px 18px  rgba(0, 0, 0, 0.40),
+        0 0 0 1px rgba(255,255,255,0.07);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gl-photo {
+      width: 100%;
+      height: auto;
+      max-height: 68vh;
+      object-fit: contain;
+      display: block;
+      border-radius: 24px;
+      will-change: transform, opacity;
+    }
+
+    /* Photo transitions */
+    .gl-photo--enter-next {
+      animation: gl-enter-next 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .gl-photo--enter-prev {
+      animation: gl-enter-prev 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .gl-photo--exit-next {
+      animation: gl-exit-next 200ms ease-in forwards;
+    }
+    .gl-photo--exit-prev {
+      animation: gl-exit-prev 200ms ease-in forwards;
+    }
+
+    @keyframes gl-enter-next {
+      from { opacity: 0; transform: translateX(8%) scale(0.96); }
+      to   { opacity: 1; transform: translateX(0)  scale(1); }
+    }
+    @keyframes gl-enter-prev {
+      from { opacity: 0; transform: translateX(-8%) scale(0.96); }
+      to   { opacity: 1; transform: translateX(0)   scale(1); }
+    }
+    @keyframes gl-exit-next {
+      from { opacity: 1; transform: translateX(0)    scale(1); }
+      to   { opacity: 0; transform: translateX(-6%) scale(0.97); }
+    }
+    @keyframes gl-exit-prev {
+      from { opacity: 1; transform: translateX(0)   scale(1); }
+      to   { opacity: 0; transform: translateX(6%)  scale(0.97); }
+    }
+
+    /* Glass caption */
+    .gl-caption {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 4, 20, 0.60);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 100px;
+      padding: 7px 18px;
+      white-space: nowrap;
+      max-width: 78%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      transition: opacity 350ms ease 180ms;
+      pointer-events: none;
+    }
+    .gl-caption--visible { opacity: 1; }
+    .gl-caption-text {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(11px, 2.6vw, 13px);
+      color: rgba(255, 255, 255, 0.82);
+      direction: rtl;
+    }
+
+    /* Nav buttons */
+    .gl-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      transition: background 160ms ease, opacity 200ms ease;
+      -webkit-tap-highlight-color: transparent;
+      line-height: 1;
+      padding: 0;
+    }
+    .gl-nav:active { background: rgba(255, 255, 255, 0.22); }
+    .gl-nav--hidden { opacity: 0; pointer-events: none; }
+    .gl-nav--prev { left: -54px; }
+    .gl-nav--next { right: -54px; }
+
+    @media (max-width: 700px) {
+      .gl-nav {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: rgba(0,0,0,0.45);
+      }
+      .gl-nav--prev { left: 10px; z-index: 2; }
+      .gl-nav--next { right: 10px; z-index: 2; }
+    }
+
+    /* Dots */
+    .gl-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 20px;
+      min-height: 10px;
+      max-width: 88%;
+      opacity: 0;
+      transition: opacity 400ms ease;
+    }
+    .gl-dots--visible { opacity: 1; }
+    .gl-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 100px;
+      background: rgba(255, 255, 255, 0.22);
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: background 280ms ease, width 280ms ease, transform 280ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .gl-dot--active {
+      background: #f9a8d4;
+      width: 22px;
+      transform: scale(1.1);
+    }
+
+    /* Completion — overlay from the bottom so no scrolling is required */
+    .gl-complete {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 56px clamp(24px, 6vw, 40px) clamp(40px, 9%, 64px);
+      background: linear-gradient(0deg,
+        rgba(8, 4, 20, 0.97) 55%, transparent 100%);
+      opacity: 0;
+      transform: translateY(24px);
+      pointer-events: none;
+    }
+    .gl-complete--visible {
+      animation: gl-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      pointer-events: auto;
+    }
+    .gl-complete-msg {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(16px, 3.8vw, 20px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.72);
+      direction: rtl;
+      text-align: center;
+      line-height: 1.9;
+      margin: 0;
+    }
+    .gl-btn {
+      font-family: 'Plus Jakarta Sans', 'Alexandria', sans-serif;
+      font-size: clamp(16px, 3.8vw, 20px);
+      font-weight: 600;
+      color: #180428;
+      background: linear-gradient(135deg, #f9a8d4 0%, #e879f9 55%, #c084fc 100%);
+      border: none;
+      border-radius: 100px;
+      padding: clamp(16px, 3vw, 20px) clamp(44px, 10vw, 68px);
+      cursor: pointer;
+      direction: rtl;
+      letter-spacing: 0.01em;
+      box-shadow:
+        0 4px 28px rgba(232, 121, 249, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      animation: gl-btn-pulse 3s ease-in-out 600ms infinite;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .gl-btn:active { transform: scale(0.96); }
+
+    @keyframes gl-rise {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes gl-btn-pulse {
+      0%, 100% {
+        box-shadow: 0 4px 28px rgba(232, 121, 249, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow:
+          0 6px 40px rgba(232, 121, 249, 0.58),
+          0 0 0 10px rgba(232, 121, 249, 0.10),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1.026);
+      }
+    }
+
+    /* ── MiniGame Section ───────────────────────────────────── */
+    .mg-scene {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .mg-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(160deg,
+        #0a0318 0%, #160728 35%, #22092e 70%, #180520 100%);
+    }
+
+    /* Header */
+    .mg-header {
+      position: absolute;
+      top: 0;
+      left: 0; right: 0;
+      padding: clamp(44px, 10vw, 60px) 0 0;
+      text-align: center;
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-16px);
+    }
+    .mg-header--visible {
+      animation: mg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .mg-title {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(22px, 5vw, 34px);
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      line-height: 1.2;
+      margin: 0 0 6px;
+      direction: ltr;
+    }
+    .mg-subtitle {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(14px, 3vw, 18px);
+      color: rgba(255, 255, 255, 0.50);
+      direction: rtl;
+      margin: 0;
+    }
+
+    /* Counter pill */
+    .mg-counter {
+      position: absolute;
+      top: clamp(120px, 26vw, 160px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 100px;
+      padding: 8px 18px;
+      opacity: 0;
+      transform: translateX(-50%) translateY(-16px);
+      pointer-events: none;
+    }
+    .mg-counter--visible {
+      animation: mg-counter-in 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards;
+    }
+    .mg-counter-label {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.45);
+      direction: rtl;
+    }
+    .mg-counter-val {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: #f9a8d4;
+      direction: ltr;
+      min-width: 48px;
+      text-align: center;
+    }
+
+    /* Arena */
+    .mg-arena {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+    }
+
+    /* Floating hearts */
+    .mg-heart {
+      position: absolute;
+      bottom: -70px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      line-height: 1;
+      will-change: transform, opacity;
+      filter: drop-shadow(0 0 8px rgba(249, 80, 120, 0.55));
+      animation: mg-float var(--dur, 6s) ease-in forwards;
+      z-index: 2;
+    }
+
+    @keyframes mg-float {
+      0%   { transform: translateY(0)      translateX(0)                opacity: 1; }
+      30%  { transform: translateY(-32vh)  translateX(var(--sw,  16px)); opacity: 1; }
+      65%  { transform: translateY(-66vh)  translateX(var(--sw2,-12px)); opacity: 0.9; }
+      100% { transform: translateY(-112vh) translateX(0);               opacity: 0; }
+    }
+
+    /* Pop burst on collect */
+    @keyframes mg-pop {
+      0%   { transform: scale(1);   opacity: 1; }
+      45%  { transform: scale(1.9); opacity: 1; }
+      100% { transform: scale(0);   opacity: 0; }
+    }
+
+    /* Compliment bubble */
+    .mg-compliment {
+      position: absolute;
+      z-index: 5;
+      background: rgba(12, 4, 25, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 100px;
+      padding: 6px 14px;
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: 13px;
+      color: #fff;
+      direction: rtl;
+      white-space: nowrap;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      animation: mg-compliment-fade 1400ms ease forwards;
+    }
+
+    @keyframes mg-compliment-fade {
+      0%   { opacity: 0; transform: translate(-50%, -80%)  scale(0.75); }
+      18%  { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+      70%  { opacity: 1; transform: translate(-50%, -118%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -128%) scale(0.95); }
+    }
+
+    /* Completion */
+    .mg-complete {
+      position: absolute;
+      left: 0; right: 0;
+      bottom: 12%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      padding: 0 clamp(24px, 6vw, 40px);
+      z-index: 4;
+      opacity: 0;
+      transform: translateY(20px);
+      pointer-events: none;
+    }
+    .mg-complete--visible {
+      animation: mg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      pointer-events: auto;
+    }
+    .mg-complete-msg {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(17px, 4vw, 22px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.85);
+      direction: rtl;
+      text-align: center;
+      line-height: 1.9;
+      margin: 0;
+    }
+    .mg-btn {
+      font-family: 'Plus Jakarta Sans', 'Alexandria', sans-serif;
+      font-size: clamp(16px, 3.8vw, 20px);
+      font-weight: 600;
+      color: #180428;
+      background: linear-gradient(135deg, #f9a8d4 0%, #e879f9 55%, #c084fc 100%);
+      border: none;
+      border-radius: 100px;
+      padding: clamp(16px, 3vw, 20px) clamp(44px, 10vw, 68px);
+      cursor: pointer;
+      direction: rtl;
+      letter-spacing: 0.01em;
+      box-shadow: 0 4px 28px rgba(232, 121, 249, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      animation: mg-btn-pulse 3s ease-in-out 500ms infinite;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mg-btn { touch-action: manipulation; user-select: none; min-height: 52px; }
+    .mg-btn:active { transform: scale(0.96); }
+
+    @keyframes mg-rise {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes mg-counter-in {
+      from { opacity: 0; transform: translateX(-50%) translateY(-16px); }
+      to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+    @keyframes mg-btn-pulse {
+      0%, 100% {
+        box-shadow: 0 4px 28px rgba(232, 121, 249, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 6px 40px rgba(232, 121, 249, 0.58), 0 0 0 10px rgba(232, 121, 249, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transform: scale(1.026);
+      }
+    }
+
+    /* ── Finale Section ─────────────────────────────────────────── */
+    .fn-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      background: linear-gradient(155deg, #140820 0%, #2a0e3f 35%, #1a0830 65%, #0e0420 100%);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 60px 20px 80px;
+      box-sizing: border-box;
+      scrollbar-width: none;
+      user-select: none;
+    }
+    .fn-scene::-webkit-scrollbar { display: none; }
+    .fn-particles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .fn-particle {
+      position: absolute;
+      font-size: 18px;
+      opacity: 0;
+      animation: fn-drift linear infinite;
+      will-change: transform, opacity;
+    }
+    @keyframes fn-drift {
+      0%   { transform: translateY(110vh) rotate(0deg) scale(0.7); opacity: 0; }
+      8%   { opacity: 0.9; }
+      90%  { opacity: 0.7; }
+      100% { transform: translateY(-15vh) rotate(540deg) scale(1.1); opacity: 0; }
+    }
+    .fn-card {
+      position: relative;
+      width: min(90vw, 900px);
+      height: auto;
+      background: rgba(255, 248, 252, 0.04);
+      border: 1px solid rgba(249, 168, 212, 0.18);
+      border-radius: 28px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow:
+        0 0 0 1px rgba(249,168,212,0.07),
+        0 20px 60px rgba(0,0,0,0.45),
+        0 0 80px rgba(168,85,247,0.08),
+        inset 0 1px 0 rgba(255,255,255,0.07);
+      padding: 44px 48px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+    }
+    @keyframes fn-card-float {
+      0%,100% { transform: translateY(0px); }
+      50%      { transform: translateY(-3px); }
+    }
+    .fn-scroll { display: contents; }
+    .fn-glow {
+      position: absolute;
+      inset: 0;
+      border-radius: 24px;
+      background: radial-gradient(ellipse at 50% 40%, rgba(192, 132, 252, 0.12) 0%, rgba(249, 168, 212, 0.06) 60%, transparent 100%);
+      opacity: 0;
+      transition: opacity 1.2s ease;
+      pointer-events: none;
+    }
+    .fn-glow--on { opacity: 1; }
+    .fn-content {
+      position: relative;
+      z-index: 1;
+      text-align: right;
+      direction: rtl;
+    }
+    .fn-line {
+      display: block;
+      min-height: 1.5em;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 400ms ease, transform 400ms ease;
+      margin: 0;
+      padding: 0;
+    }
+    .fn-line--visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .fn-line--arabic {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(20px, 4vw, 24px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.88);
+      line-height: 2.2;
+      direction: rtl;
+      text-align: right;
+    }
+    .fn-line--english {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(20px, 4vw, 24px);
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.82);
+      line-height: 2.2;
+      text-align: right;
+      direction: rtl;
+    }
+    .fn-line--emphasis {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(20px, 5vw, 26px);
+      font-weight: 700;
+      font-style: italic;
+      color: #f9a8d4;
+      letter-spacing: 0.01em;
+    }
+    .fn-line--spacer {
+      display: block;
+      height: 28px;
+    }
+    .fn-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.1em;
+      background: #f9a8d4;
+      border-radius: 2px;
+      margin-left: 3px;
+      vertical-align: text-bottom;
+      animation: fn-blink 850ms step-end infinite;
+    }
+    @keyframes fn-blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+    .fn-cursor--hidden { display: none; }
+    .fn-footer {
+      position: relative;
+      z-index: 2;
+      margin-top: 28px;
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 700ms ease, transform 700ms ease;
+    }
+    .fn-footer--visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .fn-btn {
+      font-family: 'Plus Jakarta Sans', 'Alexandria', sans-serif;
+      font-size: clamp(17px, 3.8vw, 20px);
+      font-weight: 700;
+      color: #180428;
+      background: linear-gradient(135deg, #f9a8d4 0%, #c084fc 60%, #a855f7 100%);
+      border: none;
+      border-radius: 100px;
+      padding: 16px 52px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 4px 32px rgba(192, 132, 252, 0.45), 0 0 0 0 rgba(249, 168, 212, 0.3);
+      animation: fn-btn-pulse 2.8s ease-in-out infinite;
+      letter-spacing: 0.01em;
+    }
+    .fn-btn:active { transform: scale(0.96); }
+    .fn-btn {
+      touch-action: manipulation;
+      user-select: none;
+      min-height: 52px;
+    }
+    @keyframes fn-btn-pulse {
+      0%, 100% { box-shadow: 0 4px 32px rgba(192, 132, 252, 0.45); transform: scale(1); }
+      50%       { box-shadow: 0 6px 48px rgba(192, 132, 252, 0.65), 0 0 0 10px rgba(249, 168, 212, 0.10); transform: scale(1.024); }
+    }
+
+    /* ── Mini Game Skip Button ──────────────────────────────────── */
+    .mg-skip {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      color: #f9a8d4;
+      background: rgba(249, 168, 212, 0.1);
+      border: 1px solid rgba(249, 168, 212, 0.25);
+      border-radius: 100px;
+      padding: 8px 18px;
+      cursor: pointer;
+      opacity: 0.45;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      z-index: 10;
+      transition: opacity 200ms ease, transform 200ms ease;
+    }
+    .mg-skip:active { opacity: 0.85; transform: scale(0.95); }
+
+    /* ── Audio Mute Button ────────────────────────────────────── */
+    #audio-mute-btn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 9999;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 20px;
+      color: #fff;
+      transition: background 200ms ease, opacity 200ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #audio-mute-btn.audio-btn--visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #audio-mute-btn:active {
+      background: rgba(255,255,255,0.18);
+      transform: scale(0.92);
+    }
+
+    /* ── Gift Reveal Section ────────────────────────────────────── */
+    .gr-scene {
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at 50% 35%, #3d1060 0%, #1e0840 40%, #0b0120 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    .gr-ambient {
+      position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    }
+    .gr-ambient::before, .gr-ambient::after {
+      content: ''; position: absolute;
+      left: 50%; top: 42%;
+      border-radius: 50%;
+      border: 1px solid rgba(249, 168, 212, 0.07);
+      animation: gr-ambient-pulse 4s ease-in-out infinite;
+      will-change: transform, opacity;
+    }
+    .gr-ambient::before { width: 320px; height: 320px; transform: translate(-50%, -50%); animation-delay: 0s; }
+    .gr-ambient::after  { width: 560px; height: 560px; transform: translate(-50%, -50%); animation-delay: 2s; }
+    @keyframes gr-ambient-pulse {
+      0%, 100% { opacity: 0.2; transform: translate(-50%, -50%) scale(0.92); }
+      50%       { opacity: 0.55; transform: translate(-50%, -50%) scale(1.08); }
+    }
+    .gr-bg-particles { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+    .gr-bg-sparkle {
+      position: absolute; opacity: 0;
+      animation: gr-sparkle-drift linear infinite;
+    }
+    @keyframes gr-sparkle-drift {
+      0%   { transform: translateY(105vh) rotate(0deg) scale(0.6);  opacity: 0; }
+      8%   { opacity: 0.85; }
+      92%  { opacity: 0.6; }
+      100% { transform: translateY(-15vh) rotate(420deg) scale(1.1); opacity: 0; }
+    }
+    /* ── Burst flash ── */
+    .gr-burst {
+      position: absolute; left: 50%; top: 40%;
+      width: 340px; height: 340px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,215,0,0.55) 0%, rgba(249,168,212,0.35) 50%, transparent 80%);
+      transform: translate(-50%, -50%) scale(0); opacity: 0;
+      pointer-events: none; z-index: 6;
+      will-change: transform, opacity;
+    }
+    .gr-burst--fire { animation: gr-burst-fire 650ms ease-out forwards; }
+    @keyframes gr-burst-fire {
+      0%   { transform: translate(-50%,-50%) scale(0); opacity: 1; }
+      100% { transform: translate(-50%,-50%) scale(1.6); opacity: 0; }
+    }
+    /* ── Glow rays ── */
+    .gr-rays {
+      position: absolute; left: 50%; top: 40%;
+      transform: translate(-50%, -50%);
+      width: 700px; height: 700px;
+      pointer-events: none; z-index: 1;
+      opacity: 0; transition: opacity 1.2s ease;
+    }
+    .gr-rays--visible { opacity: 1; }
+    .gr-ray {
+      position: absolute; left: 50%; top: 50%;
+      width: 2px; transform-origin: top left;
+      background: linear-gradient(to bottom, rgba(255,215,0,0.45), transparent);
+      border-radius: 1px;
+    }
+    /* ── Gift Phase ── */
+    .gr-gift-phase {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column; align-items: center; gap: 18px;
+      transition: opacity 500ms ease, transform 500ms ease;
+    }
+    .gr-gift-phase--hidden { opacity: 0; transform: scale(0.88) translateY(-20px); pointer-events: none; }
+    .gr-hint-above {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(22px, 6vw, 30px); font-weight: 700;
+      color: #f9a8d4; text-align: center; direction: rtl; margin: 0;
+      text-shadow: 0 0 22px rgba(249,168,212,0.6);
+    }
+    .gr-hint-below {
+      font-family: 'Alexandria', 'Tajawal', sans-serif;
+      font-size: clamp(13px, 3.4vw, 15px); color: rgba(255,255,255,0.6);
+      text-align: center; direction: rtl; margin: 0;
+    }
+    /* ── Gift Box ── */
+    .gr-gift-wrap {
+      position: relative; display: flex; align-items: center; justify-content: center;
+    }
+    .gr-gift-glow {
+      position: absolute; left: 50%; top: 50%;
+      width: 220px; height: 220px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(212,175,55,0.35) 0%, rgba(249,168,212,0.18) 55%, transparent 80%);
+      transform: translate(-50%,-50%) scale(0.88);
+      pointer-events: none; will-change: opacity, transform;
+      animation: gr-glow-pulse 3.2s ease-in-out infinite;
+    }
+    @keyframes gr-glow-pulse {
+      0%,100% { transform: translate(-50%,-50%) scale(0.88); opacity: 0.45; }
+      50%      { transform: translate(-50%,-50%) scale(1.12); opacity: 0.82; }
+    }
+    .gr-gift-box {
+      position: relative; width: 220px; height: 230px;
+      animation: gr-gift-idle 3.2s ease-in-out infinite;
+    }
+    @keyframes gr-gift-idle {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50%       { transform: translateY(-9px) scale(1.025); }
+    }
+    .gr-gift-box--shake {
+      animation: gr-gift-shake 420ms cubic-bezier(.36,.07,.19,.97) both !important;
+    }
+    @keyframes gr-gift-shake {
+      0%,100% { transform: rotate(0deg) scale(1); }
+      12% { transform: rotate(-5deg) scale(1.07); }
+      25% { transform: rotate(5deg)  scale(1.07); }
+      38% { transform: rotate(-4deg) scale(1.04); }
+      50% { transform: rotate(4deg)  scale(1.04); }
+      65% { transform: rotate(-2deg) scale(1.02); }
+      80% { transform: rotate(2deg)  scale(1.02); }
+    }
+    /* Box body */
+    .gr-box-body {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 172px;
+      background: linear-gradient(145deg, #1b0930 0%, #2e1350 55%, #170726 100%);
+      border: 2px solid rgba(212,175,55,0.65);
+      border-radius: 8px 8px 14px 14px;
+      box-shadow: inset 0 0 24px rgba(212,175,55,0.07), 0 6px 24px rgba(0,0,0,0.55);
+      overflow: hidden;
+    }
+    .gr-box-body::before {   /* vertical gold ribbon */
+      content: ''; position: absolute;
+      left: 50%; top: 0; bottom: 0; width: 24px; transform: translateX(-50%);
+      background: linear-gradient(to right,#8a6400,#e8c000,#ffd700,#e8c000,#8a6400);
+      box-shadow: 0 0 10px rgba(212,175,55,0.5);
+    }
+    .gr-box-body::after {    /* horizontal gold ribbon */
+      content: ''; position: absolute;
+      top: 48%; left: 0; right: 0; height: 24px; transform: translateY(-50%);
+      background: linear-gradient(to bottom,#8a6400,#e8c000,#ffd700,#e8c000,#8a6400);
+      box-shadow: 0 0 10px rgba(212,175,55,0.5);
+    }
+    /* Box lid */
+    .gr-box-lid {
+      position: absolute; top: 0; left: -8px; right: -8px; height: 64px;
+      background: linear-gradient(145deg, #240b3e 0%, #3c1768 55%, #1f0934 100%);
+      border: 2px solid rgba(212,175,55,0.7);
+      border-radius: 10px;
+      box-shadow: inset 0 0 16px rgba(212,175,55,0.1);
+      transform-origin: center bottom;
+      transition: transform 900ms cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    .gr-box-lid::before {
+      content: ''; position: absolute;
+      left: 50%; top: 0; bottom: 0; width: 24px; transform: translateX(-50%);
+      background: linear-gradient(to right,#8a6400,#e8c000,#ffd700,#e8c000,#8a6400);
+      box-shadow: 0 0 10px rgba(212,175,55,0.5);
+    }
+    .gr-box-lid--open { transform: perspective(500px) rotateX(-130deg) translateZ(8px); }
+    /* Bow */
+    .gr-bow {
+      position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
+      width: 72px; height: 50px; pointer-events: none;
+      transition: transform 550ms cubic-bezier(0.34,1.56,0.64,1), opacity 450ms ease;
+    }
+    .gr-bow--removed { transform: translateX(-50%) scale(0) rotate(200deg); opacity: 0; }
+    .gr-bow-left, .gr-bow-right {
+      position: absolute; top: 2px; width: 30px; height: 38px; border-radius: 50% 0 50% 0;
+      background: linear-gradient(135deg, #e91e8c, #f48fb1);
+      box-shadow: 0 0 8px rgba(233,30,140,0.55);
+    }
+    .gr-bow-left  { left: 2px;  transform: rotate(-28deg); transform-origin: right bottom; }
+    .gr-bow-right { right: 2px; transform: rotate(28deg);  transform-origin: left bottom; }
+    .gr-bow-knot  {
+      position: absolute; left: 50%; top: 42%; width: 14px; height: 14px;
+      background: radial-gradient(circle,#ffccee,#e91e8c);
+      border-radius: 50%; transform: translate(-50%,-50%);
+      box-shadow: 0 0 8px rgba(233,30,140,0.7);
+    }
+    /* ── Slider ── */
+    .gr-slider-wrap { width: min(92vw, 400px); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .gr-slider-track {
+      position: relative; width: 100%; height: 68px;
+      background: rgba(255,255,255,0.05);
+      border: 1.5px solid rgba(212,175,55,0.32);
+      border-radius: 100px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 22px rgba(212,175,55,0.14), inset 0 1px 0 rgba(255,255,255,0.07);
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    .gr-slider-track::after {  /* shimmer sweep */
+      content: '';
+      position: absolute; top: 0; bottom: 0; left: 0; width: 55%;
+      background: linear-gradient(90deg,transparent,rgba(255,215,0,0.18),transparent);
+      animation: gr-shimmer 2.6s ease-in-out infinite;
+      pointer-events: none;
+      will-change: transform;
+    }
+    @keyframes gr-shimmer {
+      0%   { transform: translateX(-200%); }
+      100% { transform: translateX(380%); }
+    }
+    .gr-slider-fill {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+      background: linear-gradient(90deg, rgba(168,85,247,0.28), rgba(249,168,212,0.38));
+      border-radius: 100px;
+    }
+    .gr-slider-arrows {
+      position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+      color: rgba(212,175,55,0.45); font-size: 15px; letter-spacing: -1px;
+      pointer-events: none; font-weight: 700;
+    }
+    .gr-slider-handle {
+      position: absolute; top: 5px; bottom: 5px; left: 5px; width: 58px;
+      background: linear-gradient(135deg,#f9a8d4,#c084fc,#a855f7);
+      border-radius: 100px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 18px rgba(168,85,247,0.55), 0 0 0 1px rgba(255,255,255,0.18);
+      cursor: grab; touch-action: none; will-change: left;
+    }
+    .gr-slider-handle:active { cursor: grabbing; }
+    .gr-slider-handle-icon { color: #fff; font-size: 22px; font-weight: 900; pointer-events: none; line-height: 1; }
+    .gr-slider-label {
+      font-family: 'Alexandria','Tajawal',sans-serif;
+      font-size: 12px; color: rgba(255,255,255,0.4); direction: rtl; margin: 0;
+    }
+    /* ── Card Reveal Phase ── */
+    .gr-card-phase {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 22px; z-index: 4; opacity: 0; pointer-events: none;
+      transition: opacity 700ms ease; padding: 20px; box-sizing: border-box;
+    }
+    .gr-card-phase--visible { opacity: 1; pointer-events: auto; }
+    /* The luxury card */
+    .gr-card {
+      position: relative;
+      width: min(88vw, 360px); height: min(54vw, 222px);
+      background: linear-gradient(145deg, #080210 0%, #180840 60%, #0e0525 100%);
+      border: 1.5px solid rgba(212,175,55,0.75);
+      border-radius: 22px; overflow: hidden;
+      box-shadow: 0 0 0 1px rgba(212,175,55,0.18),
+                  0 10px 50px rgba(0,0,0,0.7),
+                  0 0 70px rgba(212,175,55,0.22),
+                  0 0 120px rgba(168,85,247,0.15);
+      opacity: 0; transform: translateY(70px) scale(0.8);
+    }
+    .gr-card--risen {
+      animation: gr-card-rise 950ms cubic-bezier(0.34,1.56,0.64,1) forwards,
+                 gr-card-float 4s ease-in-out 950ms infinite;
+    }
+    @keyframes gr-card-rise {
+      0%   { opacity: 0; transform: translateY(70px) scale(0.8); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes gr-card-float {
+      0%, 100% { transform: translateY(0px)  rotate(-0.3deg); }
+      50%       { transform: translateY(-5px) rotate(0.3deg); }
+    }
+    /* Card tap spring + particle pool */
+    .gr-card--tap {
+      animation: gr-card-tap 550ms cubic-bezier(0.34,1.56,0.64,1) forwards !important;
+    }
+    @keyframes gr-card-tap {
+      0%   { transform: scale(1)     rotate(0deg); }
+      25%  { transform: scale(1.12)  rotate(-1.5deg); }
+      55%  { transform: scale(0.95)  rotate(1deg); }
+      80%  { transform: scale(1.015) rotate(-0.3deg); }
+      100% { transform: scale(1)     rotate(0deg); }
+    }
+    .gr-tap-particle {
+      position: absolute;
+      pointer-events: none;
+      z-index: 12;
+      font-size: 16px;
+      will-change: transform, opacity;
+    }
+    .gr-tap-particle--active {
+      animation: gr-tap-fly var(--dur,700ms) ease-out forwards;
+    }
+    @keyframes gr-tap-fly {
+      0%   { transform: translate(0,0) scale(1);   opacity: 1; }
+      100% { transform: translate(var(--dx),var(--dy)) scale(0.4); opacity: 0; }
+    }
+    /* Shine sweep */
+    .gr-card-shine {
+      position: absolute; inset: 0; pointer-events: none; z-index: 5;
+      background: linear-gradient(108deg,transparent 30%,rgba(255,255,255,0.13) 50%,transparent 70%);
+      animation: gr-shine-sweep 5s ease-in-out infinite;
+      animation-delay: 2s;
+    }
+    @keyframes gr-shine-sweep {
+      0%,100% { transform: translateX(-160%); }
+      35%     { transform: translateX(160%); }
+    }
+    /* PUBG Card Art */
+    .gr-pubg-content {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    }
+    .gr-pubg-logo-area { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .gr-pubg-title {
+      font-family: 'Plus Jakarta Sans',sans-serif;
+      font-size: clamp(28px,7.5vw,42px); font-weight: 900; letter-spacing: 4px;
+      color: #fff; text-shadow: 0 0 24px rgba(212,175,55,0.9), 0 0 48px rgba(212,175,55,0.4);
+      margin: 0;
+    }
+    .gr-pubg-sub {
+      font-family: 'Plus Jakarta Sans',sans-serif;
+      font-size: clamp(9px,2.2vw,12px); font-weight: 600; letter-spacing: 5px;
+      color: rgba(212,175,55,0.9); margin: 0;
+    }
+    .gr-rp-shield {
+      width: 50px; height: 58px; margin: 4px 0;
+      background: linear-gradient(150deg,#c9a227,#ffd700,#c9a227);
+      clip-path: polygon(50% 0%,100% 22%,100% 72%,50% 100%,0% 72%,0% 22%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 22px rgba(212,175,55,0.8);
+    }
+    .gr-rp-text {
+      font-family: 'Plus Jakarta Sans',sans-serif;
+      font-size: 17px; font-weight: 900; color: #0a0210; letter-spacing: 1px;
+    }
+    .gr-royal-pass-label {
+      font-family: 'Plus Jakarta Sans',sans-serif;
+      font-size: clamp(9px,2.4vw,12px); font-weight: 700; letter-spacing: 4px;
+      color: rgba(212,175,55,0.85); text-align: center; margin: 0;
+    }
+    .gr-card-corner {
+      position: absolute; font-size: 11px; color: rgba(212,175,55,0.55);
+      line-height: 1;
+    }
+    .gr-card-corner--tl { top: 9px;  left: 11px; }
+    .gr-card-corner--tr { top: 9px;  right: 11px; }
+    .gr-card-corner--bl { bottom: 9px; left: 11px; }
+    .gr-card-corner--br { bottom: 9px; right: 11px; }
+    /* Glow ring (opacity-only, no paint) */
+    .gr-card-glow-ring {
+      position: absolute; inset: -2px; border-radius: 24px; z-index: 0;
+      border: 1.5px solid rgba(212,175,55,0.6);
+      will-change: opacity;
+      animation: gr-ring-pulse 3s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes gr-ring-pulse {
+      0%,100% { opacity: 0.3; }
+      50%      { opacity: 1; }
+    }
+    /* Messages */
+    .gr-messages {
+      text-align: center; direction: rtl;
+      opacity: 0; transform: translateY(18px);
+      transition: opacity 600ms ease 500ms, transform 600ms ease 500ms;
+    }
+    .gr-card-phase--visible .gr-messages { opacity: 1; transform: translateY(0); }
+    .gr-msg-line {
+      font-family: 'Alexandria','Tajawal',sans-serif;
+      font-size: clamp(15px,3.8vw,19px); color: rgba(255,255,255,0.92);
+      line-height: 1.85; margin: 0;
+    }
+    .gr-msg-line--gold {
+      font-family: 'Playfair Display',Georgia,serif;
+      font-size: clamp(19px,4.8vw,24px); font-weight: 700; color: #ffd700;
+      text-shadow: 0 0 22px rgba(212,175,55,0.65);
+    }
+    /* Canvas & burst particles */
+    .gr-confetti-canvas {
+      position: absolute; inset: 0; pointer-events: none; z-index: 10;
+      width: 100%; height: 100%;
+    }
+    .gr-burst-particle {
+      position: absolute; pointer-events: none; border-radius: 50%; z-index: 8;
+      animation: gr-bp-fly var(--dur,1s) ease-out forwards;
+    }
+    @keyframes gr-bp-fly {
+      0%   { transform: translate(0,0) scale(1);   opacity: 1; }
+      100% { transform: translate(var(--dx),var(--dy)) scale(0); opacity: 0; }
+    }
+    .gr-emoji-float {
+      position: absolute; pointer-events: none; z-index: 9; opacity: 0;
+      will-change: transform, opacity;
+    }
+    .gr-emoji-float--active {
+      animation: gr-emoji-rise var(--dur,2s) ease-out both;
+    }
+    @keyframes gr-emoji-rise {
+      0%   { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+      100% { transform: translateY(-120px) rotate(360deg) scale(0.6); opacity: 0; }
+    }
+    .gr-balloon {
+      position: absolute; pointer-events: none; z-index: 7;
+      animation: gr-balloon-rise var(--dur,8s) ease-in-out forwards;
+      font-size: var(--size,28px);
+    }
+    @keyframes gr-balloon-rise {
+      0%   { transform: translateY(0) rotate(var(--tilt,5deg)); opacity: 1; }
+      20%  { transform: translateY(-20vh) rotate(calc(var(--tilt,5deg) * -1)); opacity: 1; }
+      40%  { transform: translateY(-40vh) rotate(var(--tilt,5deg)); opacity: 1; }
+      60%  { transform: translateY(-60vh) rotate(calc(var(--tilt,5deg) * -1)); opacity: 1; }
+      80%  { transform: translateY(-80vh) rotate(var(--tilt,5deg)); opacity: 0.5; }
+      100% { transform: translateY(-110vh) rotate(0deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport" id="viewport">
+
+    <!-- Section Layer -->
+    <section class="section section--active" data-section="0" id="section-countdown"
+             aria-label="العد التنازلي"></section>
+    <section class="section section--below"  data-section="1" id="section-intro"
+             aria-label="المقدمة"></section>
+    <section class="section section--below"  data-section="2" id="section-levelup"
+             aria-label="المستوى الجديد"></section>
+    <section class="section section--below"  data-section="3" id="section-gallery"
+             aria-label="المعرض"></section>
+    <section class="section section--below"  data-section="4" id="section-game"
+             aria-label="اللعبة"></section>
+    <section class="section section--below"  data-section="5" id="section-finale"
+             aria-label="الختام"></section>
+    <section class="section section--below"  data-section="6" id="section-gift-reveal"
+             aria-label="هدية الميلاد"></section>
+
+    <!-- Audio -->
+    <button id="audio-mute-btn" aria-label="كتم الصوت">🔊</button>
+    <audio id="audio-bg"  src="assets/audio/bg.mp3"  loop preload="auto"></audio>
+    <audio id="audio-gfb" src="assets/audio/gfb.mp3"       preload="none"></audio>
+
+    <!-- Overlay Layer -->
+    <div id="overlay-layer" aria-hidden="true">
+      <div id="particles-container"></div>
+      <div id="balloons-container"></div>
+      <div id="fireworks-container"></div>
+      <div id="sparkles-container"></div>
+      <div id="hearts-container"></div>
+      <canvas id="confetti-canvas"></canvas>
+    </div>
+
+    <!-- Camera Effects Layer -->
+    <div id="camera-layer" aria-hidden="true"></div>
+
+    <!-- UI Layer -->
+    <div id="ui-layer"></div>
+
+  </div>
+
+  <!-- Audio (hidden) -->
+  <div id="audio-layer" aria-hidden="true"></div>
+
+  <script>
+    // ═══════════════════════════════════════════════════════════════
+    // CONFIG — all constants live here, zero magic numbers elsewhere
+    // ═══════════════════════════════════════════════════════════════
+
+    const CONFIG = Object.freeze({
+      /** Section transition duration in ms — must match CSS --transition-speed */
+      TRANSITION_SPEED: 600,
+      TRANSITION_EASING: 'cubic-bezier(0.77, 0, 0.175, 1)',
+
+      /** Countdown tick interval in ms */
+      COUNTDOWN_DELAY: 1000,
+
+      /** Hearts required to complete the mini-game */
+      HEARTS_REQUIRED: 10,
+
+      /** Emojis used for floating particle effects */
+      FLOATING_EMOJIS: ['🎂', '🎈', '🎁', '✨', '🌸', '💜'],
+
+      /** Maximum random photo tilt in gallery (degrees) */
+      PHOTO_ROTATION_MAX: 6,
+
+      CAMERA: Object.freeze({
+        /** Viewport scale during cinematic zoom-in */
+        ZOOM_AMOUNT: 1.03,
+        ZOOM_DURATION: 800,
+        /** Shake intensity in px for gift reveal / confetti */
+        SHAKE_INTENSITY: 8,
+        SHAKE_DURATION: 400,
+      }),
+
+      COLORS: Object.freeze({
+        coral:  '#FF6B6B',
+        yellow: '#FFD93D',
+        mint:   '#6BCB77',
+        blue:   '#4D96FF',
+        purple: '#C77DFF',
+      }),
+
+      STORAGE_PREFIX: 'bd_',
+    });
+
+    // ═══════════════════════════════════════════════════════════════
+    // Utils — pure, dependency-free utility functions
+    // ═══════════════════════════════════════════════════════════════
+
+    const Utils = {};
+
+    // ── DOM ──────────────────────────────────────────────────────────
+    Utils.DOM = {
+      /**
+       * Shorthand for querySelector.
+       * @param {string} selector
+       * @param {Element|Document} [root=document]
+       * @returns {Element|null}
+       */
+      $(selector, root = document) {
+        return root.querySelector(selector);
+      },
+
+      /**
+       * Shorthand for querySelectorAll, returns a real Array.
+       * @param {string} selector
+       * @param {Element|Document} [root=document]
+       * @returns {Element[]}
+       */
+      $$(selector, root = document) {
+        return Array.from(root.querySelectorAll(selector));
+      },
+
+      /**
+       * Create an element with optional attributes and children.
+       * @param {string} tag
+       * @param {Object} [attrs={}]
+       * @param {(string|Element)[]} [children=[]]
+       * @returns {Element}
+       */
+      createElement(tag, attrs = {}, children = []) {
+        const el = document.createElement(tag);
+        Object.entries(attrs).forEach(([k, v]) => {
+          if (k === 'style' && typeof v === 'object') {
+            Object.assign(el.style, v);
+          } else if (k.startsWith('data-')) {
+            el.dataset[k.slice(5)] = v;
+          } else {
+            el.setAttribute(k, v);
+          }
+        });
+        children.forEach(child => {
+          el.append(typeof child === 'string' ? document.createTextNode(child) : child);
+        });
+        return el;
+      },
+
+      /**
+       * Add an event listener and return a cleanup function.
+       * @param {EventTarget} el
+       * @param {string} event
+       * @param {Function} handler
+       * @param {boolean|AddEventListenerOptions} [options]
+       * @returns {Function} unsubscribe
+       */
+      on(el, event, handler, options) {
+        el.addEventListener(event, handler, options);
+        return () => el.removeEventListener(event, handler, options);
+      },
+
+      /**
+       * Remove an event listener.
+       * @param {EventTarget} el
+       * @param {string} event
+       * @param {Function} handler
+       */
+      off(el, event, handler) {
+        el.removeEventListener(event, handler);
+      },
+
+      /**
+       * Toggle a class on an element, optionally forcing on/off.
+       * @param {Element} el
+       * @param {string} cls
+       * @param {boolean} [force]
+       */
+      toggleClass(el, cls, force) {
+        el.classList.toggle(cls, force);
+      },
+    };
+
+    // ── Perf ─────────────────────────────────────────────────────────
+    Utils.Perf = {
+      /**
+       * Returns a debounced version of fn — fires after ms of silence.
+       * @param {Function} fn
+       * @param {number} ms
+       * @returns {Function}
+       */
+      debounce(fn, ms) {
+        let timer;
+        return (...args) => {
+          clearTimeout(timer);
+          timer = setTimeout(() => fn(...args), ms);
+        };
+      },
+
+      /**
+       * Returns a throttled version of fn — fires at most once per ms.
+       * @param {Function} fn
+       * @param {number} ms
+       * @returns {Function}
+       */
+      throttle(fn, ms) {
+        let last = 0;
+        return (...args) => {
+          const now = Date.now();
+          if (now - last >= ms) {
+            last = now;
+            fn(...args);
+          }
+        };
+      },
+
+      /**
+       * Schedule fn on the next animation frame.
+       * @param {Function} fn
+       * @returns {{ cancel: Function }}
+       */
+      raf(fn) {
+        const id = requestAnimationFrame(fn);
+        return { cancel: () => cancelAnimationFrame(id) };
+      },
+    };
+
+    // ── Anim ─────────────────────────────────────────────────────────
+    Utils.Anim = {
+      /**
+       * Read a CSS custom property value.
+       * @param {string} name  e.g. '--color-coral'
+       * @param {Element} [el=document.documentElement]
+       * @returns {string}
+       */
+      getCSSVar(name, el = document.documentElement) {
+        return getComputedStyle(el).getPropertyValue(name).trim();
+      },
+
+      /**
+       * Set a CSS custom property.
+       * @param {string} name
+       * @param {string} value
+       * @param {Element} [el=document.documentElement]
+       */
+      setCSSVar(name, value, el = document.documentElement) {
+        el.style.setProperty(name, value);
+      },
+
+      /**
+       * Random float between min and max.
+       * @param {number} min
+       * @param {number} max
+       * @returns {number}
+       */
+      rand(min, max) {
+        return Math.random() * (max - min) + min;
+      },
+
+      /**
+       * Random integer between min and max (inclusive).
+       * @param {number} min
+       * @param {number} max
+       * @returns {number}
+       */
+      randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      },
+
+      /**
+       * Clamp a value between min and max.
+       * @param {number} val
+       * @param {number} min
+       * @param {number} max
+       * @returns {number}
+       */
+      clamp(val, min, max) {
+        return Math.min(Math.max(val, min), max);
+      },
+
+      /**
+       * Linear interpolation between a and b by factor t (0–1).
+       * @param {number} a
+       * @param {number} b
+       * @param {number} t
+       * @returns {number}
+       */
+      lerp(a, b, t) {
+        return a + (b - a) * t;
+      },
+
+      /**
+       * Smoothstep easing — maps t (0–1) to a smooth curve.
+       * @param {number} t
+       * @returns {number}
+       */
+      ease(t) {
+        return t * t * (3 - 2 * t);
+      },
+    };
+
+    // ── Touch ────────────────────────────────────────────────────────
+    Utils.Touch = {
+      /**
+       * Attach swipe detection to an element.
+       * @param {Element} el
+       * @param {{ up?: Function, down?: Function, left?: Function, right?: Function }} handlers
+       * @param {number} [threshold=50] minimum px distance to count as swipe
+       * @returns {Function} cleanup function
+       */
+      detectSwipe(el, handlers, threshold = 50) {
+        let startX = 0;
+        let startY = 0;
+
+        const onStart = e => {
+          const pos = Utils.Touch.getTouchPos(e);
+          startX = pos.x;
+          startY = pos.y;
+        };
+
+        const onEnd = e => {
+          const pos = Utils.Touch.getTouchPos(e);
+          const dx = pos.x - startX;
+          const dy = pos.y - startY;
+
+          if (Math.abs(dx) > Math.abs(dy)) {
+            if (Math.abs(dx) >= threshold) {
+              dx < 0 ? handlers.left?.(Math.abs(dx)) : handlers.right?.(dx);
+            }
+          } else {
+            if (Math.abs(dy) >= threshold) {
+              dy < 0 ? handlers.up?.(Math.abs(dy)) : handlers.down?.(dy);
+            }
+          }
+        };
+
+        el.addEventListener('touchstart', onStart, { passive: true });
+        el.addEventListener('touchend',   onEnd,   { passive: true });
+
+        return () => {
+          el.removeEventListener('touchstart', onStart);
+          el.removeEventListener('touchend',   onEnd);
+        };
+      },
+
+      /**
+       * Distinguish tap vs long press on an element.
+       * @param {Element} el
+       * @param {Function} onTap
+       * @param {Function} [onLongPress]
+       * @param {number} [threshold=500] ms to qualify as long press
+       * @returns {Function} cleanup
+       */
+      detectTap(el, onTap, onLongPress, threshold = 500) {
+        let timer = null;
+        let isLong = false;
+
+        const onStart = e => {
+          isLong = false;
+          timer = setTimeout(() => {
+            isLong = true;
+            onLongPress?.(e);
+          }, threshold);
+        };
+
+        const onEnd = e => {
+          clearTimeout(timer);
+          if (!isLong) onTap(e);
+        };
+
+        el.addEventListener('touchstart', onStart, { passive: true });
+        el.addEventListener('touchend',   onEnd,   { passive: true });
+
+        return () => {
+          el.removeEventListener('touchstart', onStart);
+          el.removeEventListener('touchend',   onEnd);
+        };
+      },
+
+      /**
+       * Extract { x, y } from a TouchEvent or MouseEvent.
+       * @param {TouchEvent|MouseEvent} event
+       * @returns {{ x: number, y: number }}
+       */
+      getTouchPos(event) {
+        if (event.changedTouches?.length) {
+          return { x: event.changedTouches[0].clientX, y: event.changedTouches[0].clientY };
+        }
+        return { x: event.clientX, y: event.clientY };
+      },
+    };
+
+    // ── Audio ────────────────────────────────────────────────────────
+    Utils.Audio = {
+      /** Tracks whether a user gesture has occurred (needed for autoplay gate). */
+      _gestureUnlocked: false,
+      _pendingPlays: [],
+
+      /** Call this once on first user interaction to unlock audio context. */
+      _unlockGate() {
+        if (Utils.Audio._gestureUnlocked) return;
+        Utils.Audio._gestureUnlocked = true;
+        Utils.Audio._pendingPlays.forEach(fn => fn());
+        Utils.Audio._pendingPlays = [];
+      },
+
+      /**
+       * Create an audio controller for a given src.
+       * @param {string} src
+       * @param {{ loop?: boolean, volume?: number }} [options]
+       * @returns {{ play: Function, pause: Function, fadeIn: Function, fadeOut: Function, setVolume: Function, el: HTMLAudioElement }}
+       */
+      createAudio(src, options = {}) {
+        const el = new Audio(src);
+        el.loop   = options.loop   ?? false;
+        el.volume = options.volume ?? 1;
+        el.preload = 'auto';
+
+        const controller = {
+          el,
+
+          /** @returns {void} */
+          play() {
+            const attempt = () => el.play().catch(() => {});
+            if (Utils.Audio._gestureUnlocked) {
+              attempt();
+            } else {
+              Utils.Audio._pendingPlays.push(attempt);
+            }
+          },
+
+          /** @returns {void} */
+          pause() {
+            el.pause();
+          },
+
+          /**
+           * Fade volume from 0 to target over duration ms.
+           * @param {number} [duration=500]
+           * @returns {Promise<void>}
+           */
+          async fadeIn(duration = 500) {
+            el.volume = 0;
+            controller.play();
+            const start = performance.now();
+            const target = options.volume ?? 1;
+            return new Promise(resolve => {
+              const tick = now => {
+                const t = Math.min((now - start) / duration, 1);
+                el.volume = Utils.Anim.ease(t) * target;
+                if (t < 1) requestAnimationFrame(tick);
+                else resolve();
+              };
+              requestAnimationFrame(tick);
+            });
+          },
+
+          /**
+           * Fade volume to 0 over duration ms, then pause.
+           * @param {number} [duration=500]
+           * @returns {Promise<void>}
+           */
+          async fadeOut(duration = 500) {
+            const start = performance.now();
+            const startVol = el.volume;
+            return new Promise(resolve => {
+              const tick = now => {
+                const t = Math.min((now - start) / duration, 1);
+                el.volume = startVol * (1 - Utils.Anim.ease(t));
+                if (t < 1) requestAnimationFrame(tick);
+                else { el.pause(); el.volume = startVol; resolve(); }
+              };
+              requestAnimationFrame(tick);
+            });
+          },
+
+          /**
+           * @param {number} vol  0–1
+           */
+          setVolume(vol) {
+            el.volume = Utils.Anim.clamp(vol, 0, 1);
+          },
+        };
+
+        return controller;
+      },
+    };
+
+    // Unlock audio gate on first touch or click
+    document.addEventListener('touchstart', Utils.Audio._unlockGate, { once: true, passive: true });
+    document.addEventListener('click',      Utils.Audio._unlockGate, { once: true });
+
+    // ── Storage ──────────────────────────────────────────────────────
+    Utils.Storage = (() => {
+      const _mem = {};
+      let _available = false;
+
+      try {
+        const k = '__test__';
+        localStorage.setItem(k, k);
+        localStorage.removeItem(k);
+        _available = true;
+      } catch (_) { /* localStorage not available — fall back to in-memory */ }
+
+      /**
+       * Prefix a key with the app namespace.
+       * @param {string} key
+       * @returns {string}
+       */
+      const ns = key => `${CONFIG.STORAGE_PREFIX}${key}`;
+
+      return {
+        /**
+         * Save a value (JSON-serialised).
+         * @param {string} key
+         * @param {*} value
+         */
+        save(key, value) {
+          const serialised = JSON.stringify(value);
+          if (_available) {
+            try { localStorage.setItem(ns(key), serialised); } catch (_) { _mem[key] = serialised; }
+          } else {
+            _mem[key] = serialised;
+          }
+        },
+
+        /**
+         * Load a value, returning fallback if not found or parse fails.
+         * @param {string} key
+         * @param {*} [fallback=null]
+         * @returns {*}
+         */
+        load(key, fallback = null) {
+          try {
+            const raw = _available ? localStorage.getItem(ns(key)) : _mem[key];
+            return raw !== null && raw !== undefined ? JSON.parse(raw) : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        },
+
+        /**
+         * Remove a stored value.
+         * @param {string} key
+         */
+        remove(key) {
+          if (_available) { try { localStorage.removeItem(ns(key)); } catch (_) {} }
+          delete _mem[key];
+        },
+      };
+    })();
+
+    // ── Viewport ─────────────────────────────────────────────────────
+    Utils.Viewport = {
+      /** @returns {{ width: number, height: number }} */
+      getSize() {
+        return { width: window.innerWidth, height: window.innerHeight };
+      },
+
+      /** @returns {'portrait'|'landscape'} */
+      getOrientation() {
+        return window.innerHeight >= window.innerWidth ? 'portrait' : 'landscape';
+      },
+
+      /**
+       * Attach a debounced resize listener.
+       * @param {Function} handler  called with { width, height }
+       * @returns {Function} unsubscribe
+       */
+      onResize(handler) {
+        const debouncedHandler = Utils.Perf.debounce(() => {
+          handler(Utils.Viewport.getSize());
+        }, 150);
+        window.addEventListener('resize', debouncedHandler);
+        return () => window.removeEventListener('resize', debouncedHandler);
+      },
+
+      /**
+       * Read computed safe-area insets (px numbers).
+       * @returns {{ top: number, bottom: number, left: number, right: number }}
+       */
+      getSafeArea() {
+        const parse = v => parseFloat(v) || 0;
+        const s = getComputedStyle(document.documentElement);
+        return {
+          top:    parse(s.getPropertyValue('--safe-top')),
+          bottom: parse(s.getPropertyValue('--safe-bottom')),
+          left:   parse(s.getPropertyValue('--safe-left')),
+          right:  parse(s.getPropertyValue('--safe-right')),
+        };
+      },
+    };
+
+    // ── Device ───────────────────────────────────────────────────────
+    Utils.Device = {
+      /** @returns {boolean} */
+      hasTouch() {
+        return navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+      },
+
+      /** @returns {boolean} */
+      prefersReducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      },
+
+      /**
+       * Listen to Page Visibility API changes.
+       * @param {Function} handler  called with { hidden: boolean }
+       * @returns {Function} unsubscribe
+       */
+      onVisibilityChange(handler) {
+        const fn = () => handler({ hidden: document.hidden });
+        document.addEventListener('visibilitychange', fn);
+        return () => document.removeEventListener('visibilitychange', fn);
+      },
+    };
+
+    // ── Timing ───────────────────────────────────────────────────────
+    Utils.Timing = {
+      /**
+       * Promise-based delay.
+       * @param {number} ms
+       * @returns {Promise<void>}
+       */
+      wait(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      },
+
+      /**
+       * Create a pausable countdown.
+       * @param {number} totalMs
+       * @param {Function} onTick   called with remaining ms each tick
+       * @param {Function} onComplete
+       * @returns {{ start: Function, pause: Function, resume: Function, cancel: Function, remaining: Function }}
+       */
+      createCountdown(totalMs, onTick, onComplete) {
+        let remaining = totalMs;
+        let interval = null;
+        const TICK = CONFIG.COUNTDOWN_DELAY;
+
+        const tick = () => {
+          remaining -= TICK;
+          onTick(remaining);
+          if (remaining <= 0) {
+            clearInterval(interval);
+            onComplete();
+          }
+        };
+
+        return {
+          start()    { interval = setInterval(tick, TICK); onTick(remaining); },
+          pause()    { clearInterval(interval); interval = null; },
+          resume()   { if (!interval) interval = setInterval(tick, TICK); },
+          cancel()   { clearInterval(interval); remaining = totalMs; },
+          remaining() { return remaining; },
+        };
+      },
+
+      /**
+       * Auto-cleanup repeating interval.
+       * @param {Function} fn
+       * @param {number} ms
+       * @returns {{ cancel: Function }}
+       */
+      createInterval(fn, ms) {
+        const id = setInterval(fn, ms);
+        return { cancel: () => clearInterval(id) };
+      },
+    };
+
+    // ═══════════════════════════════════════════════════════════════
+    // AssetManager — centralises all asset loading
+    // ═══════════════════════════════════════════════════════════════
+
+    const AssetManager = (() => {
+      const _images  = new Map();
+      const _audio   = new Map();
+      const _progress = { loaded: 0, total: 0 };
+      const _listeners = new Set();
+
+      const _notify = () => {
+        const progress = _progress.total === 0 ? 1 : _progress.loaded / _progress.total;
+        _listeners.forEach(fn => fn(progress));
+      };
+
+      return {
+        /**
+         * Preload an array of assets.
+         * @param {Array<{ id: string, type: 'image'|'audio', src: string, options?: Object }>} assets
+         * @returns {Promise<void>}
+         */
+        async preload(assets) {
+          if (!assets.length) return;
+          _progress.total += assets.length;
+
+          await Promise.all(assets.map(({ id, type, src, options }) => {
+            if (type === 'image') {
+              return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload  = () => { _images.set(id, img); _progress.loaded++; _notify(); resolve(); };
+                img.onerror = reject;
+                img.src = src;
+              });
+            }
+            if (type === 'audio') {
+              const controller = Utils.Audio.createAudio(src, options);
+              _audio.set(id, controller);
+              _progress.loaded++;
+              _notify();
+              return Promise.resolve();
+            }
+          }));
+        },
+
+        /**
+         * @param {string} id
+         * @returns {HTMLImageElement|null}
+         */
+        getImage(id) { return _images.get(id) ?? null; },
+
+        /**
+         * @param {string} id
+         * @returns {Object|null}  audio controller
+         */
+        getAudio(id) { return _audio.get(id) ?? null; },
+
+        /**
+         * Listen to load progress (0–1).
+         * @param {Function} handler
+         * @returns {Function} unsubscribe
+         */
+        onProgress(handler) {
+          _listeners.add(handler);
+          return () => _listeners.delete(handler);
+        },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // EventBus — central pub/sub for all cross-module communication
+    // ═══════════════════════════════════════════════════════════════
+
+    const EventBus = (() => {
+      /** @type {Map<string, Set<Function>>} */
+      const _handlers = new Map();
+
+      return {
+        /**
+         * Subscribe to an event.
+         * @param {string} event
+         * @param {Function} handler
+         * @returns {Function} unsubscribe
+         */
+        on(event, handler) {
+          if (!_handlers.has(event)) _handlers.set(event, new Set());
+          _handlers.get(event).add(handler);
+          return () => EventBus.off(event, handler);
+        },
+
+        /**
+         * Unsubscribe a handler from an event.
+         * @param {string} event
+         * @param {Function} handler
+         */
+        off(event, handler) {
+          _handlers.get(event)?.delete(handler);
+        },
+
+        /**
+         * Emit an event with optional data payload.
+         * @param {string} event
+         * @param {*} [data]
+         */
+        emit(event, data) {
+          _handlers.get(event)?.forEach(fn => fn(data));
+        },
+
+        /**
+         * Subscribe to an event exactly once.
+         * @param {string} event
+         * @param {Function} handler
+         */
+        once(event, handler) {
+          const unsub = EventBus.on(event, data => {
+            unsub();
+            handler(data);
+          });
+          return unsub;
+        },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // AnimationManager — global animation state + section lifecycle
+    // ═══════════════════════════════════════════════════════════════
+
+    const AnimationManager = (() => {
+      const _state = {
+        current:   0,
+        previous:  null,
+        direction: 'down',
+        locked:    false,
+        paused:    false,
+        history:   [],
+        sections:  {},      // index → SectionController
+        completed: new Set(),
+      };
+
+      return {
+        /** Read-only access to current state snapshot. */
+        get state() { return { ..._state, completed: new Set(_state.completed) }; },
+
+        /**
+         * Register a section controller.
+         * @param {number} index
+         * @param {Object} controller  implements SectionBase interface
+         */
+        registerSection(index, controller) {
+          controller.index = index;
+          _state.sections[index] = controller;
+        },
+
+        /**
+         * Mark a section as completed (its primary experience is done).
+         * @param {number} index
+         */
+        markComplete(index) {
+          _state.sections[index].completed = true;
+          _state.completed.add(index);
+          EventBus.emit('section:completed', { index });
+        },
+
+        /**
+         * @param {number} index
+         * @returns {boolean}
+         */
+        isComplete(index) {
+          return _state.completed.has(index);
+        },
+
+        /**
+         * Update current/previous section indices and navigation history.
+         * Called by NavigationManager during transition.
+         * @param {number} to
+         * @param {'up'|'down'} direction
+         */
+        setActive(to, direction) {
+          _state.previous  = _state.current;
+          _state.current   = to;
+          _state.direction = direction;
+          _state.history.push(to);
+        },
+
+        /** Lock transitions (transition in progress). */
+        lock()   { _state.locked = true; },
+        /** Unlock transitions. */
+        unlock() { _state.locked = false; },
+        /** @returns {boolean} */
+        isLocked() { return _state.locked; },
+
+        /**
+         * Pause all active section animations (Page Visibility API).
+         */
+        pause() {
+          if (_state.paused) return;
+          _state.paused = true;
+          const current = _state.sections[_state.current];
+          current?.pause?.();
+          EventBus.emit('particles:pause');
+        },
+
+        /**
+         * Resume all active section animations.
+         */
+        resume() {
+          if (!_state.paused) return;
+          _state.paused = false;
+          const current = _state.sections[_state.current];
+          current?.resume?.();
+          EventBus.emit('particles:resume');
+        },
+
+        /** Direct access to a section controller by index. */
+        getSection(index) { return _state.sections[index] ?? null; },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // AppState — single source of truth for runtime state
+    // ═══════════════════════════════════════════════════════════════
+
+    const AppState = (() => {
+      const PERSISTED_KEYS = new Set(['music', 'completedSections', 'giftOpened', 'easterEggs']);
+
+      const _defaults = {
+        // Persisted across page refresh
+        music:             true,
+        completedSections: [],
+        giftOpened:        false,
+        easterEggs:        [],
+
+        // Session only
+        particles:        true,
+        galleryIndex:     0,
+        heartsCollected:  0,
+        currentSection:   0,
+        transitioning:    false,
+      };
+
+      const _state = { ..._defaults };
+
+      // Restore persisted keys from storage
+      PERSISTED_KEYS.forEach(key => {
+        const stored = Utils.Storage.load(key);
+        if (stored !== null) _state[key] = stored;
+      });
+
+      return {
+        /**
+         * Get a state value.
+         * @param {string} key
+         * @returns {*}
+         */
+        get(key) { return _state[key]; },
+
+        /**
+         * Set a state value, persisting it if it's a persisted key.
+         * @param {string} key
+         * @param {*} value
+         */
+        set(key, value) {
+          _state[key] = value;
+          if (PERSISTED_KEYS.has(key)) Utils.Storage.save(key, value);
+        },
+
+        /**
+         * Reset all state to defaults and clear persisted storage.
+         */
+        reset() {
+          PERSISTED_KEYS.forEach(key => Utils.Storage.remove(key));
+          Object.assign(_state, _defaults);
+        },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // AnimationTimeline — chainable sequential step runner
+    // Replaces nested setTimeout patterns across all modules.
+    // ═══════════════════════════════════════════════════════════════
+
+    const AnimationTimeline = {
+      /**
+       * Create a new timeline.
+       * @returns {Timeline}
+       */
+      create() {
+        const _steps = [];
+        let _cancelled = false;
+
+        /** @type {Timeline} */
+        const timeline = {
+          /**
+           * Wait for ms milliseconds before next step.
+           * @param {number} ms
+           * @returns {Timeline}
+           */
+          wait(ms) {
+            _steps.push(() => Utils.Timing.wait(ms));
+            return timeline;
+          },
+
+          /**
+           * Run a sync or async function as a step.
+           * @param {Function} fn
+           * @returns {Timeline}
+           */
+          run(fn) {
+            _steps.push(fn);
+            return timeline;
+          },
+
+          /**
+           * Execute all steps in order. Resolves when complete or cancelled.
+           * @returns {Promise<void>}
+           */
+          async play() {
+            _cancelled = false;
+            for (const step of _steps) {
+              if (_cancelled) return;
+              await step();
+            }
+          },
+
+          /**
+           * Abort the currently playing timeline after the current step completes.
+           */
+          cancel() {
+            _cancelled = true;
+          },
+        };
+
+        return timeline;
+      },
+    };
+
+    // ═══════════════════════════════════════════════════════════════
+    // CameraManager — global cinematic effects via CSS custom props
+    // All effects mutate CSS variables; transitions handled by CSS.
+    // ═══════════════════════════════════════════════════════════════
+
+    const CameraManager = (() => {
+      const set = (name, val) => Utils.Anim.setCSSVar(name, val);
+
+      /**
+       * Animate a CSS variable from current value to target over duration.
+       * Uses rAF loop for smooth interpolation.
+       * @param {string} varName  CSS custom property name
+       * @param {number} from
+       * @param {number} to
+       * @param {number} duration  ms
+       * @param {string} [unit='']  appended to value (e.g. 'px')
+       * @returns {Promise<void>}
+       */
+      const animateVar = (varName, from, to, duration, unit = '') => {
+        return new Promise(resolve => {
+          const start = performance.now();
+          const tick = now => {
+            const t = Math.min((now - start) / duration, 1);
+            const val = Utils.Anim.lerp(from, to, Utils.Anim.ease(t));
+            set(varName, `${val}${unit}`);
+            if (t < 1) requestAnimationFrame(tick);
+            else resolve();
+          };
+          requestAnimationFrame(tick);
+        });
+      };
+
+      return {
+        /**
+         * Zoom the viewport in to amount (e.g. 1.03), then ease back.
+         * @param {number} [amount=CONFIG.CAMERA.ZOOM_AMOUNT]
+         * @param {number} [duration=CONFIG.CAMERA.ZOOM_DURATION]
+         * @returns {Promise<void>}
+         */
+        async zoomIn(amount = CONFIG.CAMERA.ZOOM_AMOUNT, duration = CONFIG.CAMERA.ZOOM_DURATION) {
+          await animateVar('--camera-scale', 1, amount, duration / 2);
+          await animateVar('--camera-scale', amount, 1, duration / 2);
+        },
+
+        /**
+         * Zoom the viewport out (scale < 1), then ease back.
+         * @param {number} [amount=0.97]
+         * @param {number} [duration=CONFIG.CAMERA.ZOOM_DURATION]
+         * @returns {Promise<void>}
+         */
+        async zoomOut(amount = 0.97, duration = CONFIG.CAMERA.ZOOM_DURATION) {
+          await animateVar('--camera-scale', 1, amount, duration / 2);
+          await animateVar('--camera-scale', amount, 1, duration / 2);
+        },
+
+        /**
+         * Blur the viewport, then unblur.
+         * @param {number} [amount=4]  px
+         * @param {number} [duration=400]
+         * @returns {Promise<void>}
+         */
+        async blur(amount = 4, duration = 400) {
+          await animateVar('--camera-blur', 0, amount, duration, 'px');
+        },
+
+        /**
+         * Remove blur.
+         * @param {number} [duration=400]
+         * @returns {Promise<void>}
+         */
+        async unblur(duration = 400) {
+          const current = parseFloat(Utils.Anim.getCSSVar('--camera-blur')) || 0;
+          await animateVar('--camera-blur', current, 0, duration, 'px');
+        },
+
+        /**
+         * Set global brightness (1 = normal, 0 = black, 2 = bright).
+         * @param {number} value
+         * @param {number} [duration=400]
+         * @returns {Promise<void>}
+         */
+        async setBrightness(value, duration = 400) {
+          const current = parseFloat(Utils.Anim.getCSSVar('--camera-brightness')) || 1;
+          await animateVar('--camera-brightness', current, value, duration);
+        },
+
+        /**
+         * Set vignette overlay opacity (0–1).
+         * @param {number} opacity
+         * @param {number} [duration=400]
+         * @returns {Promise<void>}
+         */
+        async setVignette(opacity, duration = 400) {
+          const current = parseFloat(Utils.Anim.getCSSVar('--camera-vignette')) || 0;
+          await animateVar('--camera-vignette', current, opacity, duration);
+        },
+
+        /**
+         * Screen shake effect — translates viewport back and forth.
+         * @param {number} [intensity=CONFIG.CAMERA.SHAKE_INTENSITY]
+         * @param {number} [duration=CONFIG.CAMERA.SHAKE_DURATION]
+         * @returns {Promise<void>}
+         */
+        async shake(intensity = CONFIG.CAMERA.SHAKE_INTENSITY, duration = CONFIG.CAMERA.SHAKE_DURATION) {
+          const viewport = document.getElementById('viewport');
+          const STEPS = 8;
+          const stepDuration = duration / STEPS;
+
+          for (let i = 0; i < STEPS; i++) {
+            const x = (i % 2 === 0 ? 1 : -1) * intensity * (1 - i / STEPS);
+            const y = Utils.Anim.rand(-intensity * 0.5, intensity * 0.5) * (1 - i / STEPS);
+            viewport.style.transform = `translate(${x}px, ${y}px) scale(var(--camera-scale))`;
+            await Utils.Timing.wait(stepDuration);
+          }
+          viewport.style.transform = 'scale(var(--camera-scale))';
+        },
+
+        /**
+         * Named composite presets for common cinematic moments.
+         * @param {'gift-reveal'|'countdown-finish'|'confetti-burst'} name
+         * @returns {Promise<void>}
+         */
+        async applyPreset(name) {
+          switch (name) {
+            case 'gift-reveal':
+              return AnimationTimeline.create()
+                .run(() => CameraManager.setVignette(0.4, 300))
+                .run(() => CameraManager.blur(2, 300))
+                .wait(400)
+                .run(() => CameraManager.unblur(600))
+                .run(() => CameraManager.zoomIn(1.04, 800))
+                .wait(600)
+                .run(() => CameraManager.setVignette(0, 400))
+                .play();
+
+            case 'countdown-finish':
+              return AnimationTimeline.create()
+                .run(() => CameraManager.shake())
+                .run(() => CameraManager.setBrightness(1.3, 200))
+                .wait(200)
+                .run(() => CameraManager.setBrightness(1, 400))
+                .play();
+
+            case 'confetti-burst':
+              return AnimationTimeline.create()
+                .run(() => CameraManager.shake(4, 300))
+                .run(() => CameraManager.zoomIn(1.02, 500))
+                .play();
+
+            default:
+              console.warn(`CameraManager: unknown preset '${name}'`);
+              return Promise.resolve();
+          }
+        },
+
+        /**
+         * Reset all camera effects instantly (no animation).
+         */
+        reset() {
+          set('--camera-scale', '1');
+          set('--camera-blur', '0px');
+          set('--camera-brightness', '1');
+          set('--camera-vignette', '0');
+          const viewport = document.getElementById('viewport');
+          viewport.style.transform = 'scale(var(--camera-scale))';
+        },
+      };
+    })();
+
+    // React to camera:effect events from ExperienceDirector
+    EventBus.on('camera:effect', ({ preset }) => CameraManager.applyPreset(preset));
+
+    // ═══════════════════════════════════════════════════════════════
+    // NavigationManager — knows HOW to transition, not WHEN.
+    // Only ExperienceDirector may call goToSection().
+    // Gesture/key inputs are forwarded as events — Director decides.
+    // ═══════════════════════════════════════════════════════════════
+
+    const NavigationManager = (() => {
+      const _sections = () => Utils.DOM.$$('.section');
+      const TOTAL     = () => _sections().length;
+
+      /**
+       * Apply CSS class positioning to all sections relative to active index.
+       * @param {number} activeIndex
+       */
+      const _repositionAll = activeIndex => {
+        _sections().forEach((el, i) => {
+          el.classList.remove('section--above', 'section--active', 'section--below');
+          if (i < activeIndex)       el.classList.add('section--above');
+          else if (i === activeIndex) el.classList.add('section--active');
+          else                        el.classList.add('section--below');
+        });
+      };
+
+      /**
+       * Run a full transition from one section to another.
+       * @param {number} fromIndex
+       * @param {number} toIndex
+       * @param {'up'|'down'} direction
+       * @returns {Promise<void>}
+       */
+      const _runTransition = async (fromIndex, toIndex, direction) => {
+        const fromEl   = _sections()[fromIndex];
+        const toEl     = _sections()[toIndex];
+        const fromCtrl = AnimationManager.getSection(fromIndex);
+        const toCtrl   = AnimationManager.getSection(toIndex);
+
+        AnimationManager.lock();
+        AppState.set('transitioning', true);
+        EventBus.emit('transition:start', { from: fromIndex, to: toIndex, direction });
+
+        // 1. Section leave lifecycle + section-defined exit animation
+        await fromCtrl?.leave?.();
+        if (!Utils.Device.prefersReducedMotion()) {
+          await fromCtrl?.transitionOut?.();
+        }
+
+        // 2. Enable CSS transitions on both elements for the slide
+        if (!Utils.Device.prefersReducedMotion()) {
+          fromEl.classList.add('section--transitioning');
+          toEl.classList.add('section--transitioning');
+        }
+
+        // 3. Update AnimationManager state
+        AnimationManager.setActive(toIndex, direction);
+        AppState.set('currentSection', toIndex);
+
+        // 4. Reposition all sections
+        _repositionAll(toIndex);
+
+        // 5. Wait for CSS transition to complete (or skip if reduced motion)
+        if (!Utils.Device.prefersReducedMotion()) {
+          await new Promise(resolve => {
+            let settled = false;
+            const settle = () => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              fromEl.removeEventListener('transitionend', onEnd);
+              resolve();
+            };
+            const onEnd = () => settle();
+            fromEl.addEventListener('transitionend', onEnd);
+            const timer = setTimeout(settle, CONFIG.TRANSITION_SPEED + 50);
+          });
+          fromEl.classList.remove('section--transitioning');
+          toEl.classList.remove('section--transitioning');
+        }
+
+        // 6. Section enter lifecycle + section-defined enter animation
+        if (!Utils.Device.prefersReducedMotion()) {
+          await toCtrl?.transitionIn?.();
+        }
+        await toCtrl?.enter?.();
+
+        AnimationManager.unlock();
+        AppState.set('transitioning', false);
+        EventBus.emit('transition:end', { from: fromIndex, to: toIndex });
+      };
+
+      return {
+        /**
+         * Transition to a target section. Called only by ExperienceDirector.
+         * @param {number} index
+         * @param {'up'|'down'} [direction]  inferred from index delta if omitted
+         * @returns {Promise<void>}
+         */
+        async goToSection(index, direction) {
+          if (AnimationManager.isLocked()) return;
+          const current = AnimationManager.state.current;
+          if (index === current) return;
+          if (index < 0 || index >= TOTAL()) return;
+
+          const dir = direction ?? (index > current ? 'down' : 'up');
+          await _runTransition(current, index, dir);
+        },
+
+        /** @returns {number} total number of sections (dynamic) */
+        get total() { return TOTAL(); },
+
+        /**
+         * Bind swipe and keyboard inputs.
+         * Forwards intent events to EventBus — Director decides what happens.
+         */
+        bindInputs() {
+          // Touch swipe on viewport
+          Utils.Touch.detectSwipe(document.getElementById('viewport'), {
+            up:   distance => EventBus.emit('input:swipe-up',   { distance }),
+            down: distance => EventBus.emit('input:swipe-down', { distance }),
+          });
+
+          // Keyboard arrow keys
+          Utils.DOM.on(document, 'keydown', e => {
+            if (e.key === 'ArrowUp'   || e.key === 'ArrowLeft')  EventBus.emit('input:key-up');
+            if (e.key === 'ArrowDown' || e.key === 'ArrowRight') EventBus.emit('input:key-down');
+          });
+        },
+      };
+    })();
+
+    // ── AudioManager ─────────────────────────────────────────────
+    const AudioManager = (() => {
+      const _bgEl  = document.getElementById('audio-bg');
+      const _gfbEl = document.getElementById('audio-gfb');
+      const _btn   = document.getElementById('audio-mute-btn');
+
+      let _started = false;
+      let _muted   = false;
+
+      const FADE_STEPS = 20;
+      const FADE_MS    = 400;
+
+      function _fadeTo(el, targetVol, cb) {
+        const startVol = el.volume;
+        const diff     = targetVol - startVol;
+        let   step     = 0;
+        const id = setInterval(() => {
+          step++;
+          el.volume = Math.max(0, Math.min(1, startVol + diff * (step / FADE_STEPS)));
+          if (step >= FADE_STEPS) {
+            clearInterval(id);
+            if (cb) cb();
+          }
+        }, FADE_MS / FADE_STEPS);
+      }
+
+      function _applyMute(muted, save) {
+        _muted = muted;
+        if (save) localStorage.setItem('bd-muted', muted ? '1' : '0');
+        _btn.textContent = muted ? '🔇' : '🔊';
+        if (_started) {
+          if (muted) {
+            _fadeTo(_bgEl, 0);
+          } else {
+            _fadeTo(_bgEl, 0.3);
+          }
+        }
+      }
+
+      function _startBg() {
+        if (_started) return;
+        _started = true;
+        _bgEl.volume = 0;
+        _btn.classList.add('audio-btn--visible');
+        _bgEl.play().then(() => {
+          if (!_muted) _fadeTo(_bgEl, 0.3);
+        }).catch(() => {
+          // Autoplay blocked (Safari/iPad) — reset so first interaction retries
+          _started = false;
+        });
+      }
+
+      function _onFirstInteraction() {
+        _startBg();
+        document.removeEventListener('pointerdown', _onFirstInteraction, true);
+        document.removeEventListener('keydown',     _onFirstInteraction, true);
+      }
+
+      // Try autoplay immediately; Safari blocks silently and the interaction
+      // listener below retries on first tap since _started resets on failure.
+      _startBg();
+
+      document.addEventListener('pointerdown', _onFirstInteraction, { capture: true, passive: true });
+      document.addEventListener('keydown',     _onFirstInteraction, { capture: true, passive: true });
+
+      _btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _applyMute(!_muted, true);
+      });
+
+      // Restore saved preference
+      const saved = localStorage.getItem('bd-muted');
+      if (saved === '1') _applyMute(true, false);
+
+      return {
+        playGiftSound() {
+          if (_muted) return;
+          _gfbEl.currentTime = 0;
+          _gfbEl.volume = 0.7;
+          _gfbEl.play().catch(() => {});
+        },
+        play() {},   // stub — countdown sound IDs unused
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // ExperienceDirector — the brain. Owns the story flow.
+    // Only this module may call NavigationManager.goToSection().
+    // ═══════════════════════════════════════════════════════════════
+
+    const ExperienceDirector = (() => {
+      /** Active timeline — cancel on skipTo/restart */
+      let _activeTimeline = null;
+
+      /**
+       * Cancel any running timeline.
+       */
+      const _cancelActive = () => {
+        _activeTimeline?.cancel();
+        _activeTimeline = null;
+      };
+
+      /**
+       * Navigate to a section — the only call site for goToSection in the whole app.
+       * @param {number} index
+       * @param {'up'|'down'} [direction]
+       * @returns {Promise<void>}
+       */
+      const _go = (index, direction) => NavigationManager.goToSection(index, direction);
+
+      return {
+        /**
+         * Wire all EventBus listeners. Called once by App.init().
+         */
+        init() {
+          // ── Input routing ────────────────────────────────────────
+          EventBus.on('input:swipe-up', () => {
+            const { current } = AnimationManager.state;
+            _go(current + 1, 'down');
+          });
+
+          EventBus.on('input:swipe-down', () => {
+            const { current } = AnimationManager.state;
+            if (current > 0) _go(current - 1, 'up');
+          });
+
+          EventBus.on('input:key-down', () => {
+            const { current } = AnimationManager.state;
+            _go(current + 1, 'down');
+          });
+
+          EventBus.on('input:key-up', () => {
+            const { current } = AnimationManager.state;
+            if (current > 0) _go(current - 1, 'up');
+          });
+
+          // ── Section completion sequences ─────────────────────────
+          EventBus.on('countdown:complete', () => {
+            _cancelActive();
+            _activeTimeline = AnimationTimeline.create()
+              .run(() => CameraManager.applyPreset('countdown-finish'))
+              .run(() => EventBus.emit('confetti:trigger', { intensity: 'high' }))
+              .wait(2000)
+              .run(() => _go(1, 'down'));
+            _activeTimeline.play();
+          });
+
+          EventBus.on('gallery:completed', () => {
+            _cancelActive();
+            _go(4, 'down');
+          });
+
+          EventBus.on('game:completed', () => {
+            _cancelActive();
+            _activeTimeline = AnimationTimeline.create()
+              .run(() => CameraManager.applyPreset('confetti-burst'))
+              .run(() => EventBus.emit('confetti:trigger', { intensity: 'medium' }))
+              .wait(1500)
+              .run(() => _go(5, 'down'));
+            _activeTimeline.play();
+          });
+
+          EventBus.on('final:continue', () => {
+            _cancelActive();
+            _go(6, 'down');
+          });
+
+          EventBus.on('gift:opened', () => {
+            AppState.set('giftOpened', true);
+            _activeTimeline = AnimationTimeline.create()
+              .run(() => CameraManager.applyPreset('gift-reveal'))
+              .wait(400)
+              .run(() => EventBus.emit('confetti:trigger', { intensity: 'high' }));
+            _activeTimeline.play();
+          });
+        },
+
+        // ── Control Methods ─────────────────────────────────────────
+
+        /**
+         * Restart experience from section 0, clearing all state.
+         */
+        restart() {
+          _cancelActive();
+          AppState.reset();
+          CameraManager.reset();
+          AnimationManager.getSection(AnimationManager.state.current)?.reset?.();
+          _go(0, 'up');
+        },
+
+        /**
+         * Resume from the last persisted section after a page refresh.
+         * Falls back to section 0 if no history.
+         */
+        resume() {
+          const completed = AppState.get('completedSections') ?? [];
+          const startSection = completed.length > 0
+            ? Math.min(completed.length, NavigationManager.total - 1)
+            : 0;
+
+          if (startSection === 0) {
+            const section0 = AnimationManager.getSection(0);
+            section0?.init?.().then(() => section0?.enter?.());
+          } else {
+            // Silently position to correct section without transition animation
+            AnimationManager.setActive(startSection, 'down');
+            AppState.set('currentSection', startSection);
+            Utils.DOM.$$('.section').forEach((el, i) => {
+              el.classList.remove('section--above', 'section--active', 'section--below');
+              if (i < startSection)        el.classList.add('section--above');
+              else if (i === startSection) el.classList.add('section--active');
+              else                         el.classList.add('section--below');
+            });
+            const section = AnimationManager.getSection(startSection);
+            section?.init?.().then(() => section?.enter?.());
+          }
+        },
+
+        /**
+         * Jump to a section immediately (development / testing use).
+         * @param {number} index
+         */
+        skipTo(index) {
+          _cancelActive();
+          CameraManager.reset();
+          _go(index);
+        },
+
+        /**
+         * Reset and re-enter the current section.
+         */
+        replayCurrent() {
+          _cancelActive();
+          CameraManager.reset();
+          const { current } = AnimationManager.state;
+          const section = AnimationManager.getSection(current);
+          section?.reset?.();
+          section?.enter?.();
+        },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // SectionController — base factory for section controllers
+    // All 6 sections implement this interface.
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Create a section controller with default no-op implementations.
+     * Override only the methods each section needs.
+     * @param {Object} overrides
+     * @returns {Object}  SectionController instance
+     */
+    const createSection = (overrides = {}) => {
+      const base = {
+        /** Set by AnimationManager.registerSection() */
+        index: -1,
+
+        /** True once the section's primary experience is complete */
+        completed: false,
+
+        /** True once init() has been called */
+        _initialized: false,
+
+        /** @returns {Promise<void>} */
+        async init()         {},
+
+        /** @returns {Promise<void>} */
+        async enter()        {},
+
+        /** @returns {Promise<void>} */
+        async leave()        {},
+
+        /** @returns {void} */
+        pause()              {},
+
+        /** @returns {void} */
+        resume()             {},
+
+        /** @returns {void} */
+        reset()              { this.completed = false; this._initialized = false; },
+
+        /** Section-defined enter transition. @returns {Promise<void>} */
+        async transitionIn() {
+          // Default: section is already positioned by CSS — no extra animation
+          return Promise.resolve();
+        },
+
+        /** Section-defined exit transition. @returns {Promise<void>} */
+        async transitionOut() {
+          return Promise.resolve();
+        },
+      };
+
+      const section = { ...base, ...overrides };
+
+      // Wrap enter() to guarantee init() runs once before first entry
+      const originalEnter = section.enter.bind(section);
+      section.enter = async function() {
+        if (!this._initialized) {
+          this._initialized = true;
+          await this.init();
+        }
+        return originalEnter();
+      };
+
+      return section;
+    };
+
+    // ── Section 0: Countdown ──────────────────────────────────────
+    const Countdown = createSection({
+      /** @type {HTMLElement|null} */ _stage: null,
+      /** @type {HTMLElement|null} */ _numberEl: null,
+      /** @type {HTMLElement|null} */ _bgEl: null,
+      /** @type {HTMLElement|null} */ _cardEl: null,
+      _running: false,
+      _paused: false,
+      _currentStep: 0,
+
+      get _steps() {
+        return [
+          { digit: '5', color: 'var(--color-mint)',   shake: { intensity: 2,   duration: 80  } },
+          { digit: '4', color: 'var(--color-blue)',   shake: { intensity: 2.5, duration: 85  } },
+          { digit: '3', color: 'var(--color-yellow)', shake: { intensity: 3,   duration: 90  } },
+          { digit: '2', color: 'var(--color-coral)',  shake: { intensity: 3.5, duration: 95  } },
+          { digit: '1', color: 'var(--color-purple)', shake: { intensity: 4,   duration: 100 } },
+        ];
+      },
+
+      async init() {
+        const section = Utils.DOM.$('#section-countdown');
+        section.innerHTML = `
+          <div class="cd-stage">
+            <div class="cd-bg-warm" id="cd-bg"></div>
+            <div class="cd-number" id="cd-number"></div>
+            <div class="cd-card" id="cd-card">
+              <div class="cd-card-glow"></div>
+              <div class="cd-card-inner">
+                <div class="cd-card-heading">
+                  Happy Birthday,
+                  <span class="cd-card-name">Maloka ❤️</span>
+                </div>
+                <div class="cd-card-divider"></div>
+                <div class="cd-card-arabic">كل سنة وانتي أسعد وأحلى بنت في الدنيا ✨</div>
+              </div>
+            </div>
+          </div>
+        `;
+        this._stage    = Utils.DOM.$('.cd-stage',  section);
+        this._numberEl = Utils.DOM.$('#cd-number', section);
+        this._bgEl     = Utils.DOM.$('#cd-bg',     section);
+        this._cardEl   = Utils.DOM.$('#cd-card',   section);
+      },
+
+      async enter() {
+        if (this._running) return;
+        this._running = true;
+        this._paused  = false;
+
+        const steps   = this._steps;
+        const reduced = Utils.Device.prefersReducedMotion();
+
+        for (let i = this._currentStep; i < steps.length; i++) {
+          if (this._paused) { this._running = false; return; }
+
+          this._currentStep = i;
+          const step = steps[i];
+
+          AudioManager.play(i === 4 ? 'cd-tick-final' : 'cd-tick');
+
+          this._numberEl.textContent = step.digit;
+          this._numberEl.style.color = step.color;
+
+          if (reduced) {
+            this._numberEl.style.opacity = '1';
+          } else {
+            // Set animation via inline style — avoids class-swap flash
+            this._numberEl.style.animation = 'none';
+            void this._numberEl.offsetWidth; // force reflow to restart
+            this._numberEl.style.animation =
+              'cd-bounce-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
+            await Utils.Timing.wait(420);
+          }
+
+          if (this._paused) { this._running = false; return; }
+
+          // Hold ~0.8s
+          await Utils.Timing.wait(800);
+          if (this._paused) { this._running = false; return; }
+
+          // Shake lands at end of hold
+          if (!reduced) CameraManager.shake(step.shake.intensity, step.shake.duration);
+
+          // Exit — last digit exits in _runFinale
+          if (i < steps.length - 1) {
+            if (reduced) {
+              this._numberEl.style.opacity = '0';
+            } else {
+              this._numberEl.style.animation =
+                'cd-exit 220ms ease-in forwards';
+              await Utils.Timing.wait(220);
+            }
+            if (this._paused) { this._running = false; return; }
+          }
+        }
+
+        await this._runFinale();
+        this._running = false;
+      },
+
+      async _runFinale() {
+        const reduced = Utils.Device.prefersReducedMotion();
+
+        // Exit "1"
+        if (!reduced) {
+          this._numberEl.style.animation = 'cd-exit 220ms ease-in forwards';
+        }
+        await Utils.Timing.wait(220);
+        if (this._paused) return;
+        this._numberEl.style.display = 'none';
+
+        // Brief dramatic silence
+        await Utils.Timing.wait(500);
+        if (this._paused) return;
+
+        // Warm gradient fades in behind card
+        this._bgEl.classList.add('cd-bg-warm--visible');
+
+        // Confetti burst + subtle zoom
+        EventBus.emit('confetti:trigger', { intensity: 'high' });
+        if (!reduced) CameraManager.zoomIn(1.02, 1200);
+
+        await Utils.Timing.wait(320);
+        if (this._paused) return;
+
+        // Reveal birthday card
+        AudioManager.play('cd-whoosh');
+        this._cardEl.classList.add('cd-card--visible');
+
+        // Hold 2.5s
+        await Utils.Timing.wait(2500);
+        if (this._paused) return;
+
+        AnimationManager.markComplete(0);
+        EventBus.emit('countdown:complete');
+      },
+
+      async leave() {
+        this._paused = true;
+      },
+
+      pause() {
+        this._paused = true;
+      },
+
+      resume() {
+        this._paused = false;
+        if (!this._running) this.enter();
+      },
+
+      reset() {
+        this._paused      = false;
+        this._running     = false;
+        this._currentStep = 0;
+        this.completed    = false;
+        this._initialized = false;
+
+        if (this._numberEl) {
+          this._numberEl.textContent     = '';
+          this._numberEl.style.color     = '';
+          this._numberEl.style.display   = '';
+          this._numberEl.style.opacity   = '';
+          this._numberEl.style.animation = '';
+        }
+        if (this._bgEl)   this._bgEl.classList.remove('cd-bg-warm--visible');
+        if (this._cardEl) this._cardEl.classList.remove('cd-card--visible');
+      },
+    });
+
+    // ── Section 1: Intro ─────────────────────────────────────────
+    const Intro = createSection({
+      /** @type {HTMLElement|null} */ _headingEl:  null,
+      /** @type {HTMLElement|null} */ _subtitleEl: null,
+      /** @type {HTMLElement|null} */ _btnEl:      null,
+
+      async init() {
+        const section = Utils.DOM.$('#section-intro');
+        section.innerHTML = `
+          <div class="in-scene">
+            <div class="in-bg"></div>
+            <div class="in-particles" id="in-particles"></div>
+            <div class="in-content">
+              <h1 class="in-heading"  id="in-heading">Hey, Maloka! 🤍</h1>
+              <p  class="in-subtitle" id="in-subtitle">عملتلك حاجة صغيرة... وأتمنى تفرحك ❤️</p>
+              <button class="in-btn"  id="in-btn">يلا نشوف 👀</button>
+            </div>
+          </div>
+        `;
+
+        this._headingEl  = Utils.DOM.$('#in-heading',  section);
+        this._subtitleEl = Utils.DOM.$('#in-subtitle', section);
+        this._btnEl      = Utils.DOM.$('#in-btn',      section);
+
+        // Populate floating sparkles
+        const container = Utils.DOM.$('#in-particles', section);
+        const CHARS = ['✦', '✧', '⋆', '✦', '·', '✧', '⋆', '✦', '✧', '·', '✦', '⋆', '✧', '✦', '·'];
+        CHARS.forEach((ch, i) => {
+          const el = document.createElement('span');
+          el.className  = 'in-spark';
+          el.textContent = ch;
+          el.style.cssText = [
+            `left:${5 + (i * 6.5) % 90}%`,
+            `top:${10 + (i * 17) % 78}%`,
+            `--dur:${7 + (i % 6)}s`,
+            `--delay:${-(i * 1.1).toFixed(1)}s`,
+            `font-size:${9 + (i % 4) * 5}px`,
+          ].join(';');
+          container.appendChild(el);
+        });
+
+        // Button emits swipe-up so ExperienceDirector navigates forward
+        this._btnEl.addEventListener('click', () => {
+          EventBus.emit('input:swipe-up', { source: 'intro-btn' });
+        });
+      },
+
+      async enter() {
+        // Remove then re-add so animation restarts on repeat visits
+        [this._headingEl,  'in-heading--visible',
+         this._subtitleEl, 'in-subtitle--visible',
+         this._btnEl,      'in-btn--visible'].reduce((_, v, i, a) => {
+          if (i % 2 === 0) { a[i].classList.remove(a[i + 1]); }
+          return null;
+        }, null);
+
+        void this._headingEl.offsetWidth; // single reflow flushes all three
+
+        this._headingEl .classList.add('in-heading--visible');
+        this._subtitleEl.classList.add('in-subtitle--visible');
+        this._btnEl     .classList.add('in-btn--visible');
+      },
+
+      async leave() { /* CSS animations self-contain; nothing to cancel */ },
+    });
+
+    // ── Section 2: LevelUp (20 Years) ────────────────────────────
+    const LevelUp = createSection({
+      /** @type {HTMLElement|null} */ _headingEl:    null,
+      /** @type {HTMLElement|null} */ _subtitleEl:   null,
+      /** @type {HTMLElement|null} */ _ribbonWrapEl: null,
+      /** @type {HTMLElement|null} */ _fillEl:       null,
+      /** @type {HTMLElement[]}    */ _cardEls:      [],
+      /** @type {HTMLElement|null} */ _btnWrapEl:    null,
+      _running: false,
+      _paused:  false,
+
+      async init() {
+        const section = Utils.DOM.$('#section-levelup');
+
+        const CARDS = [
+          { emoji: '🎂', value: '20',      label: 'Beautiful Years',                  arabic: false },
+          { emoji: '🌸', value: '7,305',   label: 'Days',                             arabic: false },
+          { emoji: '☀️', value: '175,320', label: 'Hours',                            arabic: false },
+          { emoji: '💖', value: '',        label: 'وعدد لا نهائي من الضحكات ❤️',    arabic: true  },
+        ];
+
+        section.innerHTML = `
+          <div class="lv-scene">
+            <div class="lv-bg"></div>
+            <div class="lv-inner">
+              <h2 class="lv-heading"  id="lv-heading">Cheers to 20 Beautiful Years 🤍</h2>
+              <p  class="lv-subtitle" id="lv-subtitle">20 سنة مليانة ضحك، ذكريات، وحاجات حلوة... ولسه الأحلى جاي ❤️</p>
+
+              <div class="lv-ribbon-wrap" id="lv-ribbon-wrap">
+                <div class="lv-ribbon-label">
+                  <span class="lv-xp-label-text">20 years XP</span>
+                  <span class="lv-xp-pct" id="lv-xp-pct">0%</span>
+                </div>
+                <div class="lv-ribbon-track">
+                  <div class="lv-ribbon-fill" id="lv-fill">
+                    <span class="lv-xp-sparkle" id="lv-sp-0" style="top:10%;left:30%">✨</span>
+                    <span class="lv-xp-sparkle" id="lv-sp-1" style="top:60%;left:55%;animation-delay:.4s">✨</span>
+                    <span class="lv-xp-sparkle" id="lv-sp-2" style="top:20%;left:70%;animation-delay:.8s">✨</span>
+                    <span class="lv-xp-sparkle" id="lv-sp-3" style="top:55%;left:82%;animation-delay:.2s">⭐</span>
+                    <span class="lv-xp-sparkle" id="lv-sp-4" style="top:15%;left:88%;animation-delay:.6s">✦</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="lv-cards" id="lv-cards">
+                ${CARDS.map((c, i) => `
+                  <div class="lv-card" id="lv-card-${i}">
+                    <div class="lv-card-emoji">${c.emoji}</div>
+                    ${c.value ? `<div class="lv-card-value">${c.value}</div>` : ''}
+                    <div class="lv-card-label${c.arabic ? ' lv-card-label--ar' : ''}">${c.label}</div>
+                  </div>`).join('')}
+              </div>
+
+              <div class="lv-btn-wrap" id="lv-btn-wrap">
+                <button class="lv-btn" id="lv-btn">يلا نكمل 💖</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        this._headingEl    = Utils.DOM.$('#lv-heading',     section);
+        this._subtitleEl   = Utils.DOM.$('#lv-subtitle',    section);
+        this._ribbonWrapEl = Utils.DOM.$('#lv-ribbon-wrap', section);
+        this._fillEl       = Utils.DOM.$('#lv-fill',        section);
+        this._xpPctEl     = Utils.DOM.$('#lv-xp-pct', section);
+        this._sparkleEls  = Array.from(section.querySelectorAll('.lv-xp-sparkle'));
+        this._cardEls      = Array.from(section.querySelectorAll('.lv-card'));
+        this._btnWrapEl    = Utils.DOM.$('#lv-btn-wrap',    section);
+
+        Utils.DOM.$('#lv-btn', section).addEventListener('click', () => {
+          EventBus.emit('input:swipe-up', { source: 'levelup-btn' });
+        });
+      },
+
+      async enter() {
+        if (this._running) return;
+        this._running = true;
+        this._paused  = false;
+
+        const reduced = Utils.Device.prefersReducedMotion();
+
+        // 1. Heading + subtitle stagger in
+        this._headingEl .classList.add('lv-heading--visible');
+        this._subtitleEl.classList.add('lv-subtitle--visible');
+
+        await Utils.Timing.wait(700);
+        if (this._paused) { this._running = false; return; }
+
+        // 2. Ribbon wrapper fades in
+        this._ribbonWrapEl.classList.add('lv-ribbon-wrap--visible');
+
+        await Utils.Timing.wait(500);
+        if (this._paused) { this._running = false; return; }
+
+        // 3. Ribbon fills left → right + animate percentage counter
+        const fillDuration = reduced ? 0 : 2600;
+        this._fillEl.style.transition =
+          `width ${fillDuration}ms cubic-bezier(0.35, 0, 0.15, 1)`;
+        this._fillEl.style.width = '100%';
+
+        // Animate percentage counter 0 → 100 over fillDuration
+        if (!reduced && this._xpPctEl) {
+          const startTs = performance.now();
+          const countUp = (ts) => {
+            const elapsed = ts - startTs;
+            const pct     = Math.min(1, elapsed / fillDuration);
+            const eased   = pct < 0.5 ? 2*pct*pct : -1+(4-2*pct)*pct;
+            this._xpPctEl.textContent = Math.round(eased * 100) + '%';
+            if (pct < 1 && !this._paused) requestAnimationFrame(countUp);
+          };
+          requestAnimationFrame(countUp);
+        } else if (this._xpPctEl) {
+          this._xpPctEl.textContent = '100%';
+        }
+
+        // Sparkles appear halfway through fill
+        setTimeout(() => {
+          this._sparkleEls?.forEach(s => s.classList.add('lv-xp-sparkle--on'));
+        }, fillDuration * 0.5);
+
+        await Utils.Timing.wait(fillDuration + 80);
+        if (this._paused) { this._running = false; return; }
+
+        // 4. Cards appear one by one
+        for (const card of this._cardEls) {
+          if (this._paused) { this._running = false; return; }
+          card.classList.add('lv-card--visible');
+          await Utils.Timing.wait(320);
+        }
+
+        await Utils.Timing.wait(380);
+        if (this._paused) { this._running = false; return; }
+
+        // 5. Continue button
+        this._btnWrapEl.classList.add('lv-btn-wrap--visible');
+
+        AnimationManager.markComplete(2);
+        this._running = false;
+      },
+
+      async leave() { this._paused = true; },
+
+      pause()  { this._paused = true; },
+
+      resume() {
+        this._paused = false;
+        if (!this._running) this.enter();
+      },
+
+      reset() {
+        this._paused      = false;
+        this._running     = false;
+        this.completed    = false;
+        this._initialized = false;
+
+        if (this._headingEl)    this._headingEl.classList.remove('lv-heading--visible');
+        if (this._subtitleEl)   this._subtitleEl.classList.remove('lv-subtitle--visible');
+        if (this._ribbonWrapEl) this._ribbonWrapEl.classList.remove('lv-ribbon-wrap--visible');
+        if (this._fillEl) {
+          this._fillEl.style.transition = 'none';
+          this._fillEl.style.width      = '0%';
+        }
+          if (this._xpPctEl) this._xpPctEl.textContent = '0%';
+          this._sparkleEls?.forEach(s => s.classList.remove('lv-xp-sparkle--on'));
+        this._cardEls.forEach(c => c.classList.remove('lv-card--visible'));
+        if (this._btnWrapEl)    this._btnWrapEl.classList.remove('lv-btn-wrap--visible');
+      },
+    });
+
+    // ── Section 3: Gallery ───────────────────────────────────────
+    const Gallery = createSection({
+      /** @type {HTMLElement|null} */ _headerEl:    null,
+      /** @type {HTMLElement|null} */ _stageEl:     null,
+      /** @type {HTMLElement|null} */ _photoEl:     null,
+      /** @type {HTMLElement|null} */ _captionEl:   null,
+      /** @type {HTMLElement|null} */ _captionText: null,
+      /** @type {HTMLElement|null} */ _dotsEl:      null,
+      /** @type {HTMLElement|null} */ _prevBtn:     null,
+      /** @type {HTMLElement|null} */ _nextBtn:     null,
+      /** @type {HTMLElement|null} */ _completeEl:  null,
+      /** @type {string[]}         */ _images:      [],
+      /** @type {string[]}         */ _captions:    [],
+      _index:   0,
+      _busy:    false,
+
+      get _captionPool() {
+        return [
+          'ذكرى جميلة ❤️',      'لحظة لا تنسى 🌸',
+          'أحلى اللحظات 💖',    'ذكريات تستاهل 🤍',
+          'ضحكة من القلب ✨',   'أيام حلوة 💕',
+          'لحظة من الأيام الجميلة 🎀', 'حاجات بتفرح 💛',
+          'صورة بألف كلمة 🫶',  'يوم ما ننساه 🌷',
+        ];
+      },
+
+      async init() {
+        const section = Utils.DOM.$('#section-gallery');
+        section.innerHTML = `
+          <div class="gl-scene">
+            <div class="gl-bg"></div>
+            <div class="gl-inner">
+              <div class="gl-header" id="gl-header">
+                <h2 class="gl-heading">Our Favorite Memories 🤍</h2>
+                <p  class="gl-subtitle">كل صورة ليها حكاية... ❤️</p>
+              </div>
+
+              <div class="gl-stage" id="gl-stage">
+                <div class="gl-photo-wrap" id="gl-photo-wrap">
+                  <img class="gl-photo" id="gl-photo" src="" alt="" />
+                  <div class="gl-caption" id="gl-caption">
+                    <span class="gl-caption-text" id="gl-caption-text"></span>
+                  </div>
+                </div>
+                <button class="gl-nav gl-nav--prev" id="gl-prev" aria-label="السابق">&#8249;</button>
+                <button class="gl-nav gl-nav--next" id="gl-next" aria-label="التالي">&#8250;</button>
+              </div>
+
+              <div class="gl-dots" id="gl-dots"></div>
+            </div>
+
+            <div class="gl-complete" id="gl-complete">
+              <p class="gl-complete-msg">وأكيد لسه هنعمل ذكريات أحلى ❤️</p>
+              <button class="gl-btn" id="gl-btn">كمّل 👀</button>
+            </div>
+          </div>
+        `;
+
+        this._headerEl    = Utils.DOM.$('#gl-header',       section);
+        this._stageEl     = Utils.DOM.$('#gl-stage',        section);
+        this._photoEl     = Utils.DOM.$('#gl-photo',        section);
+        this._captionEl   = Utils.DOM.$('#gl-caption',      section);
+        this._captionText = Utils.DOM.$('#gl-caption-text', section);
+        this._dotsEl      = Utils.DOM.$('#gl-dots',         section);
+        this._prevBtn     = Utils.DOM.$('#gl-prev',         section);
+        this._nextBtn     = Utils.DOM.$('#gl-next',         section);
+        this._completeEl  = Utils.DOM.$('#gl-complete',     section);
+
+        this._prevBtn.addEventListener('click', () => this._navigate(-1));
+        this._nextBtn.addEventListener('click', () => this._navigate(1));
+
+        // Touch swipe on the photo — left→next, right→prev
+        const wrap = Utils.DOM.$('#gl-photo-wrap', section);
+        let _tx = 0;
+        wrap.addEventListener('touchstart', e => {
+          _tx = e.touches[0].clientX;
+        }, { passive: true });
+        wrap.addEventListener('touchend', e => {
+          const dx = e.changedTouches[0].clientX - _tx;
+          if (Math.abs(dx) > 44) {
+            this._navigate(dx < 0 ? 1 : -1);
+            e.stopPropagation();
+          }
+        }, { passive: false });
+
+        Utils.DOM.$('#gl-btn', section).addEventListener('click', () => {
+          EventBus.emit('gallery:completed');
+        });
+
+        // Discover images sequentially — stops at first missing file
+        this._images = await this._probeImages();
+        this._captions = this._images.map((_, i) =>
+          this._captionPool[i % this._captionPool.length]
+        );
+
+        this._buildDots();
+      },
+
+      async _probeImages() {
+        const found = [];
+        for (let i = 1; i <= 100; i++) {
+          const src = `assets/gallery/${i}.jpg`;
+          const ok  = await new Promise(resolve => {
+            const img = new Image();
+            img.onload  = () => resolve(true);
+            img.onerror = () => resolve(false);
+            img.src = src;
+          });
+          if (!ok) break;
+          found.push(src);
+        }
+        return found;
+      },
+
+      _buildDots() {
+        this._dotsEl.innerHTML = '';
+        this._images.forEach((_, i) => {
+          const dot = document.createElement('button');
+          dot.className = 'gl-dot' + (i === this._index ? ' gl-dot--active' : '');
+          dot.setAttribute('aria-label', `صورة ${i + 1}`);
+          dot.addEventListener('click', () => {
+            if (i !== this._index) this._goTo(i, i > this._index ? 1 : -1);
+          });
+          this._dotsEl.appendChild(dot);
+        });
+      },
+
+      _syncDots() {
+        this._dotsEl.querySelectorAll('.gl-dot').forEach((d, i) => {
+          d.classList.toggle('gl-dot--active', i === this._index);
+        });
+      },
+
+      _syncNav() {
+        this._prevBtn.classList.toggle('gl-nav--hidden', this._index === 0);
+        this._nextBtn.classList.toggle('gl-nav--hidden', this._index === this._images.length - 1);
+      },
+
+      async _goTo(next, dir) {
+        if (this._busy || next === this._index) return;
+        if (next < 0 || next >= this._images.length) return;
+        this._busy = true;
+
+        const reduced = Utils.Device.prefersReducedMotion();
+
+        // Hide caption during transition
+        this._captionEl.classList.remove('gl-caption--visible');
+
+        if (!reduced) {
+          const exitCls = dir > 0 ? 'gl-photo--exit-next' : 'gl-photo--exit-prev';
+          this._photoEl.classList.add(exitCls);
+          await Utils.Timing.wait(200);
+          this._photoEl.classList.remove(exitCls);
+        }
+
+        this._index = next;
+        AppState.set('galleryIndex', next);
+
+        // Preload next image silently
+        if (this._images[next + 1]) new Image().src = this._images[next + 1];
+
+        this._photoEl.src = this._images[next];
+        this._photoEl.alt = this._captions[next];
+
+        if (!reduced) {
+          const enterCls = dir > 0 ? 'gl-photo--enter-next' : 'gl-photo--enter-prev';
+          this._photoEl.classList.add(enterCls);
+          await Utils.Timing.wait(380);
+          this._photoEl.classList.remove(enterCls);
+        }
+
+        this._captionText.textContent = this._captions[next];
+        this._captionEl.classList.add('gl-caption--visible');
+        this._syncDots();
+        this._syncNav();
+        this._busy = false;
+
+        // Trigger completion when last photo is reached (fire detached — no awaiting needed)
+        if (next === this._images.length - 1 && !this.completed) {
+          this.completed = true;
+          Utils.Timing.wait(500).then(() => this._triggerComplete());
+        }
+      },
+
+      _navigate(dir) {
+        const next = this._index + dir;
+        if (next >= 0 && next < this._images.length) this._goTo(next, dir);
+      },
+
+      async _triggerComplete() {
+        EventBus.emit('confetti:trigger', { intensity: 'high' });
+        await Utils.Timing.wait(500);
+        this._completeEl.classList.add('gl-complete--visible');
+        AnimationManager.markComplete(3);
+      },
+
+      async enter() {
+        const n = this._images.length;
+
+        // Restore last-seen index across re-entries
+        const saved = AppState.get('galleryIndex') ?? 0;
+        this._index = Math.min(saved, Math.max(0, n - 1));
+
+        this._headerEl.classList.add('gl-header--visible');
+        this._stageEl .classList.add('gl-stage--visible');
+
+        if (n === 0) {
+          // No images — fire completion detached so enter() returns and lock releases
+          if (!this.completed) {
+            this.completed = true;
+            Utils.Timing.wait(800).then(() => this._triggerComplete());
+          } else {
+            this._completeEl.classList.add('gl-complete--visible');
+          }
+          return;
+        }
+
+        // Show first (or saved) photo
+        this._photoEl.src = this._images[this._index];
+        this._photoEl.alt = this._captions[this._index];
+        this._captionText.textContent = this._captions[this._index];
+
+        await Utils.Timing.wait(420);
+
+        this._captionEl.classList.add('gl-caption--visible');
+        this._dotsEl   .classList.add('gl-dots--visible');
+        this._syncDots();
+        this._syncNav();
+
+        // If re-entering after completion, restore complete block
+        if (this.completed) {
+          this._completeEl.classList.add('gl-complete--visible');
+          return;
+        }
+
+        // Auto-trigger complete if restored to last photo — detached so lock releases
+        if (this._index === n - 1) {
+          this.completed = true;
+          Utils.Timing.wait(700).then(() => this._triggerComplete());
+        }
+      },
+
+      async leave() { /* animation is CSS-driven, nothing to cancel */ },
+
+      reset() {
+        this._busy        = false;
+        this._index       = 0;
+        this.completed    = false;
+        this._initialized = false;
+
+        if (this._headerEl)   this._headerEl.classList.remove('gl-header--visible');
+        if (this._stageEl)    this._stageEl.classList.remove('gl-stage--visible');
+        if (this._captionEl)  this._captionEl.classList.remove('gl-caption--visible');
+        if (this._dotsEl)     this._dotsEl.classList.remove('gl-dots--visible');
+        if (this._completeEl) this._completeEl.classList.remove('gl-complete--visible');
+        if (this._photoEl)    { this._photoEl.src = ''; this._photoEl.alt = ''; }
+      },
+    });
+
+    // ── Section 4: MiniGame ──────────────────────────────────────
+    const MiniGame = createSection({
+      _headerEl:   null,
+      _counterEl:  null,
+      _countVal:   null,
+      _arenaEl:    null,
+      _completeEl: null,
+
+      _collected:    0,
+      _goal:         10,
+      _msgIndex:     0,
+      _spawnTimer:   null,
+      _active:       null,
+      _running:      false,
+
+      _COMPLIMENTS: [
+        'احلى دكتورة', 'اشطر كتكوتة', 'بنها بتفرح',
+        'ايوة ياعم محدش قدك', 'كل سنه وانتي طيبة',
+        'وقتنا الحلو', 'المغامرات', 'الامتحانات',
+        'دكتور ملوكة', '💖🦷✨',
+      ],
+
+      _HEARTS: ['💖', '🦷', '✨'],
+
+      async init() {
+        const section = Utils.DOM.$('#section-game');
+        section.innerHTML = `
+          <div class="mg-scene">
+            <div class="mg-bg"></div>
+            <button class="mg-skip" id="mg-skip">تخطي ⏭️</button>
+            <div class="mg-header" id="mg-header">
+              <h2 class="mg-title">Catch the Emojis ✨</h2>
+              <p class="mg-subtitle">اجمعي الـ emojis ✨</p>
+            </div>
+            <div class="mg-counter" id="mg-counter">
+              <span class="mg-counter-label">القلوب</span>
+              <span class="mg-counter-val" id="mg-counter-val">0 / 10</span>
+            </div>
+            <div class="mg-arena" id="mg-arena"></div>
+            <div class="mg-complete" id="mg-complete">
+              <p class="mg-complete-msg">انتي فعلاً حاجة مميزة ❤️</p>
+              <button class="mg-btn" id="mg-btn">كمّل 💖</button>
+            </div>
+          </div>
+        `;
+        this._headerEl   = Utils.DOM.$('#mg-header',      section);
+        this._counterEl  = Utils.DOM.$('#mg-counter',     section);
+        this._countVal   = Utils.DOM.$('#mg-counter-val', section);
+        this._arenaEl    = Utils.DOM.$('#mg-arena',       section);
+        this._completeEl = Utils.DOM.$('#mg-complete',    section);
+        this._active     = new Set();
+
+        Utils.DOM.$('#mg-btn', section).addEventListener('click', () => {
+          EventBus.emit('game:completed');
+        });
+
+        Utils.DOM.$('#mg-skip', section).addEventListener('click', () => {
+          this._onComplete();
+        });
+      },
+
+      async enter() {
+        if (this._running) return;
+
+        if (this.completed) {
+          this._headerEl.classList.add('mg-header--visible');
+          this._counterEl.classList.add('mg-counter--visible');
+          this._completeEl.classList.add('mg-complete--visible');
+          return;
+        }
+
+        this._running   = true;
+        this._collected = 0;
+        this._active.clear();
+        this._updateCounter();
+
+        this._headerEl.classList.add('mg-header--visible');
+        this._counterEl.classList.add('mg-counter--visible');
+
+        await Utils.Timing.wait(600);
+        if (!this._running) return;
+
+        this._spawnHeart();
+        this._spawnTimer = setInterval(() => this._spawnHeart(), 1100);
+      },
+
+      _spawnHeart() {
+        if (!this._running) return;
+        if (this._collected >= this._goal) return;
+        if (this._active.size >= 9) return;
+
+        const heart = document.createElement('div');
+        heart.className = 'mg-heart';
+        heart.textContent = this._HEARTS[Math.floor(Math.random() * this._HEARTS.length)];
+
+        const size = 30 + Math.random() * 26;
+        const left = 8  + Math.random() * 76;
+        const dur  = 5  + Math.random() * 3.5;
+        const sw   = (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 22);
+        const sw2  = sw * -(0.4 + Math.random() * 0.5);
+
+        heart.style.cssText =
+          `left:${left}%;font-size:${size}px;--dur:${dur}s;--sw:${sw}px;--sw2:${sw2}px`;
+
+        this._arenaEl.appendChild(heart);
+        this._active.add(heart);
+
+        heart.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+          this._collectHeart(heart);
+        }, { once: true });
+
+        heart.addEventListener('animationend', () => {
+          if (this._active.has(heart)) {
+            this._active.delete(heart);
+            heart.remove();
+          }
+        }, { once: true });
+      },
+
+      _collectHeart(heart) {
+        if (!this._active.has(heart)) return;
+        this._active.delete(heart);
+
+        this._collected++;
+        this._updateCounter();
+
+        const rect  = heart.getBoundingClientRect();
+        const aRect = this._arenaEl.getBoundingClientRect();
+        const cx = rect.left - aRect.left + rect.width  / 2;
+        const cy = rect.top  - aRect.top  + rect.height / 2;
+
+        heart.style.animation    = 'mg-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
+        heart.style.pointerEvents = 'none';
+        heart.addEventListener('animationend', () => heart.remove(), { once: true });
+
+        this._showCompliment(cx, cy);
+
+        if (this._collected >= this._goal) {
+          this._onComplete();
+        }
+      },
+
+      _showCompliment(x, y) {
+        const pool = this._COMPLIMENTS;
+        const text = pool[this._msgIndex % pool.length];
+        this._msgIndex++;
+        const el   = document.createElement('div');
+        el.className   = 'mg-compliment';
+        el.textContent = text;
+        el.style.cssText = `left:${x}px;top:${y}px`;
+        this._arenaEl.appendChild(el);
+        el.addEventListener('animationend', () => el.remove(), { once: true });
+      },
+
+      _updateCounter() {
+        if (this._countVal) {
+          this._countVal.textContent = `${this._collected} / ${this._goal}`;
+        }
+      },
+
+      async _onComplete() {
+        this._running = false;
+        clearInterval(this._spawnTimer);
+        this._spawnTimer = null;
+
+        await Utils.Timing.wait(700);
+        EventBus.emit('confetti:trigger', { intensity: 'medium' });
+        await Utils.Timing.wait(400);
+        this._completeEl.classList.add('mg-complete--visible');
+        AnimationManager.markComplete(4);
+      },
+
+      async leave() {
+        this._running = false;
+        clearInterval(this._spawnTimer);
+        this._spawnTimer = null;
+        if (this._active) {
+          this._active.forEach(h => h.remove());
+          this._active.clear();
+        }
+      },
+
+      reset() {
+        this._running   = false;
+        this._collected = 0;
+        this._msgIndex  = 0;
+        this.completed  = false;
+        this._initialized = false;
+        clearInterval(this._spawnTimer);
+        this._spawnTimer = null;
+        if (this._active) {
+          this._active.forEach(h => h.remove());
+          this._active.clear();
+        }
+        if (this._headerEl)   this._headerEl.classList.remove('mg-header--visible');
+        if (this._counterEl)  this._counterEl.classList.remove('mg-counter--visible');
+        if (this._completeEl) this._completeEl.classList.remove('mg-complete--visible');
+        if (this._countVal)   this._countVal.textContent = `0 / ${this._goal}`;
+      },
+    });
+
+    // ── Section 5: Finale ────────────────────────────────────────
+    const Finale = createSection({
+      _sceneEl:    null,
+      _glowEl:     null,
+      _contentEl:  null,
+      _footerEl:   null,
+      _cursorEl:   null,
+      _lineEls:    [],
+      _typing:     false,
+      _stopTyping: false,
+
+      // Each entry: { text, cls } where cls controls style.
+      // null = paragraph spacer
+      _LINES: [
+        { text: 'كل سنة وانتي طيبة يا أحلى دكتور اللي كبرت وكملت ال 20 ياعم ✨', cls: 'fn-line--arabic fn-line--emphasis' },
+        { text: 'إنتي من أكتر الناس اللي مصبراني على الجامعة وسينا عموماً 🦷📚',    cls: 'fn-line--arabic' },
+        null,
+        { text: 'بجد مبسوط جدًا إني عرفتك، ومبسوط بكل لحظاتنا مع بعض ❤️',          cls: 'fn-line--arabic' },
+        { text: 'من أول السكاشن والامتحانات والأيام الصعبة قبل الحلوة',              cls: 'fn-line--arabic' },
+        null,
+        { text: 'زي فطارنا مع بعض من فوله ولا كيوي ☕🥪',                            cls: 'fn-line--arabic' },
+        { text: 'وقعدات المذاكرة الطويلة 📖✨',                                       cls: 'fn-line--arabic' },
+        { text: 'ونلف في الشمس ونروح مكاتب الدكاترة 😂☀️',                           cls: 'fn-line--arabic' },
+        null,
+        { text: 'ربنا يخليكي ليا دايمًا، إنتي فعلاً إنسانة نادرة من حيث كل حاجة و اولهم التربية والأصل والأخلاق 🌸', cls: 'fn-line--arabic' },
+        { text: 'وأهلك أكيد تعبوا عشان يطلعوا حد بالشكل ده ❤️',                     cls: 'fn-line--arabic' },
+        null,
+        { text: 'إنتي جدعة في كل المواقف، وعمري ما شوفت منك حاجة وحشة 🫶',          cls: 'fn-line--arabic' },
+        { text: 'ودايمًا يارب نفضل مع بعض ونكمل الرحلة دي سوا ✨',                   cls: 'fn-line--arabic' },
+        null,
+        { text: 'والسنة الجاية إن شاء الله نكون داخلين رابعة وبيشنت وحركات 🦷📚',    cls: 'fn-line--arabic' },
+        { text: 'وربنا يبارك في عمرك انتي وكل اللي بتحبيهم ❤️',                      cls: 'fn-line--arabic' },
+        null,
+        { text: 'وعقبال مليون سنة وانتي بخير وسعادة دايمًا 🎂✨',                    cls: 'fn-line--arabic fn-line--emphasis' },
+        null,
+        { text: 'انتي وكل اللي بتحبيهم ❤️',                                          cls: 'fn-line--arabic' },
+        null,
+        { text: 'ويا رب تبقي مبسوطة في يومك ده 🎉',                                  cls: 'fn-line--arabic' },
+        { text: 'اللي أنا للأسف مش هقدر أحضره ولا آكل من الكيكة 😅🍰',               cls: 'fn-line--arabic' },
+        { text: 'بس استمتعي بكل لحظة فيه ✨',                                         cls: 'fn-line--arabic' },
+        null,
+        { text: 'انجوي يا Dr. Maloka 🦷💖',                                            cls: 'fn-line--english fn-line--emphasis' },
+      ],
+
+      _PARTICLES: ['✨','✨','✨','💖','🦷','🎂','✨','💖','✨','🦷','✨','💖'],
+
+      async init() {
+        const section = Utils.DOM.$('#section-finale');
+        section.innerHTML = `
+          <div class="fn-scene" id="fn-scene">
+            <div class="fn-particles" id="fn-particles"></div>
+            <div class="fn-card" id="fn-card">
+              <div class="fn-scroll" id="fn-scroll">
+                <div class="fn-glow" id="fn-glow"></div>
+                <div class="fn-content" id="fn-content" aria-live="polite"></div>
+              </div>
+            </div>
+            <div class="fn-footer" id="fn-footer">
+              <button class="fn-btn" id="fn-btn">يلا نشوف المفاجأة 🎁</button>
+            </div>
+          </div>
+        `;
+
+        this._sceneEl   = Utils.DOM.$('#fn-scene',    section);
+        this._glowEl    = Utils.DOM.$('#fn-glow',     section);
+        this._contentEl = Utils.DOM.$('#fn-content',  section);
+        this._footerEl  = Utils.DOM.$('#fn-footer',   section);
+
+        Utils.DOM.$('#fn-btn', section).addEventListener('click', () => {
+          EventBus.emit('final:continue');
+        });
+
+        this._spawnParticles(section);
+      },
+
+      _spawnParticles(section) {
+        const container = Utils.DOM.$('#fn-particles', section);
+        this._PARTICLES.forEach((emoji, i) => {
+          const el = document.createElement('span');
+          el.className = 'fn-particle';
+          el.textContent = emoji;
+          el.style.left          = `${5 + Math.random() * 90}%`;
+          el.style.animationDuration  = `${9 + Math.random() * 12}s`;
+          el.style.animationDelay     = `${i * 1.1 + Math.random() * 3}s`;
+          el.style.fontSize       = `${14 + Math.floor(Math.random() * 10)}px`;
+          container.appendChild(el);
+        });
+      },
+
+      async _typeLines() {
+        this._typing     = true;
+        this._stopTyping = false;
+        this._lineEls    = [];
+        this._contentEl.innerHTML = '';
+
+        const cursor = document.createElement('span');
+        cursor.className = 'fn-cursor';
+        cursor.setAttribute('aria-hidden', 'true');
+        this._cursorEl = cursor;
+
+        for (let i = 0; i < this._LINES.length; i++) {
+          if (this._stopTyping) break;
+          const entry = this._LINES[i];
+
+          if (entry === null) {
+            // Paragraph spacer — short pause for emotional beat
+            await Utils.Timing.wait(420);
+            const spacer = document.createElement('span');
+            spacer.className = 'fn-line fn-line--spacer fn-line--visible';
+            this._contentEl.appendChild(spacer);
+            continue;
+          }
+
+          const lineEl = document.createElement('span');
+          lineEl.className = `fn-line ${entry.cls}`;
+          this._contentEl.appendChild(lineEl);
+          this._lineEls.push(lineEl);
+
+          // Attach text node then cursor so cursor always trails the text
+          const textNode = document.createTextNode('');
+          lineEl.appendChild(textNode);
+          lineEl.appendChild(cursor);
+
+          // Reveal line with fade-in
+          await Utils.Timing.wait(40);
+          lineEl.classList.add('fn-line--visible');
+
+          // Typewriter: character by character (Unicode-safe)
+          const chars   = [...entry.text];
+          let   written = '';
+          for (let c = 0; c < chars.length; c++) {
+            if (this._stopTyping) break;
+            written += chars[c];
+            textNode.textContent = written;
+            await Utils.Timing.wait(28 + Math.random() * 18);
+          }
+
+          // Small pause after each line
+          const isLastLine = (i === this._LINES.length - 1);
+          await Utils.Timing.wait(isLastLine ? 300 : 180);
+
+          // Auto-scroll to keep new content in view
+          if (this._sceneEl) this._sceneEl.scrollTop = this._sceneEl.scrollHeight;
+        }
+
+        // Typing complete: wait 1s, blink cursor 3×, hide, show button
+        if (this._cursorEl) {
+          await Utils.Timing.wait(1000);
+          this._cursorEl.style.animation = 'none';
+          for (let b = 0; b < 3; b++) {
+            await Utils.Timing.wait(230);
+            this._cursorEl.style.opacity = '0';
+            await Utils.Timing.wait(230);
+            this._cursorEl.style.opacity = '1';
+          }
+          await Utils.Timing.wait(230);
+          this._cursorEl.classList.add('fn-cursor--hidden');
+        }
+        this._glowEl.classList.add('fn-glow--on');
+        await Utils.Timing.wait(300);
+        this._footerEl.classList.add('fn-footer--visible');
+        this._typing = false;
+        AnimationManager.markComplete(5);
+      },
+
+      async enter() {
+        this._stopTyping = false;
+        // Reset state
+        this._contentEl.innerHTML = '';
+        this._footerEl.classList.remove('fn-footer--visible');
+        this._glowEl.classList.remove('fn-glow--on');
+
+        await Utils.Timing.wait(350);
+        this._typeLines();
+      },
+
+      async leave() {
+        this._stopTyping = true;
+      },
+
+      reset() {
+        this._initialized = false;
+        this._stopTyping  = true;
+        if (this._contentEl) this._contentEl.innerHTML = '';
+        if (this._footerEl)  this._footerEl.classList.remove('fn-footer--visible');
+        if (this._glowEl)    this._glowEl.classList.remove('fn-glow--on');
+      },
+    });
+
+    // ── Section 6: Gift Reveal ───────────────────────────────────
+    const GiftReveal = createSection({
+      _sceneEl:     null,
+      _giftPhaseEl: null,
+      _cardPhaseEl: null,
+      _giftBoxEl:   null,
+      _glowEl:      null,
+      _lidEl:       null,
+      _bowEl:       null,
+      _canvasEl:    null,
+      _trackEl:     null,
+      _handleEl:    null,
+      _fillEl:      null,
+      _burstEl:     null,
+      _raysEl:      null,
+      _running:     false,
+      _emojiActive: false,
+      _emojiPool:   null,
+      _animFrame:   null,
+      _sliderDone:  false,
+      _tapPool:   null,
+      _tapActive: false,
+      _tapLast:   0,
+      _tapCardListener: null,
+
+      async init() {
+        const section = Utils.DOM.$('#section-gift-reveal');
+        section.innerHTML = `
+          <div class="gr-scene" id="gr-scene">
+            <div class="gr-ambient"></div>
+            <div class="gr-bg-particles" id="gr-bg-particles"></div>
+            <div class="gr-burst" id="gr-burst"></div>
+            <div class="gr-rays"  id="gr-rays"></div>
+
+            <div class="gr-gift-phase" id="gr-gift-phase">
+              <p class="gr-hint-above">آخر مفاجأة... 🎁</p>
+
+              <div class="gr-gift-wrap">
+                <div class="gr-gift-glow" id="gr-gift-glow"></div>
+                <div class="gr-gift-box" id="gr-gift-box">
+                  <div class="gr-box-lid" id="gr-box-lid">
+                    <div class="gr-bow" id="gr-bow">
+                      <div class="gr-bow-left"></div>
+                      <div class="gr-bow-right"></div>
+                      <div class="gr-bow-knot"></div>
+                    </div>
+                  </div>
+                  <div class="gr-box-body"></div>
+                </div>
+              </div>
+
+              <p class="gr-hint-below">اسحبي لفتح الهدية ✨</p>
+
+              <div class="gr-slider-wrap">
+                <div class="gr-slider-track" id="gr-slider-track">
+                  <div class="gr-slider-fill"   id="gr-slider-fill"></div>
+                  <span class="gr-slider-arrows">›› ›› ›› ›› ›</span>
+                  <div class="gr-slider-handle" id="gr-slider-handle">
+                    <span class="gr-slider-handle-icon">›</span>
+                  </div>
+                </div>
+                <p class="gr-slider-label">اسحبي هنا لفتح المفاجأة</p>
+              </div>
+            </div>
+
+            <div class="gr-card-phase" id="gr-card-phase">
+              <div class="gr-card" id="gr-card">
+                <div class="gr-card-glow-ring"></div>
+                <div class="gr-card-shine"></div>
+                <div class="gr-pubg-content">
+                  <div class="gr-pubg-logo-area">
+                    <div class="gr-pubg-title">PUBG</div>
+                    <div class="gr-pubg-sub">MOBILE</div>
+                  </div>
+                  <div class="gr-rp-shield"><span class="gr-rp-text">RP</span></div>
+                  <div class="gr-royal-pass-label">ROYAL PASS</div>
+                </div>
+                <span class="gr-card-corner gr-card-corner--tl">✦</span>
+                <span class="gr-card-corner gr-card-corner--tr">✦</span>
+                <span class="gr-card-corner gr-card-corner--bl">✦</span>
+                <span class="gr-card-corner gr-card-corner--br">✦</span>
+              </div>
+
+              <div class="gr-messages">
+                <p class="gr-msg-line" style="font-size:clamp(22px,5.5vw,28px);margin-bottom:2px">🎉</p>
+                <p class="gr-msg-line gr-msg-line--gold">دي هدية بسيطة لغاية ما نتقابل بس 🎁</p>
+                <p class="gr-msg-line">يلا افتحي ببجي هتلاقي عملات تقدري تشحني السيزون ✨</p>
+                <p class="gr-msg-line">يارب يعجبك ❤️</p>
+              </div>
+            </div>
+
+            <canvas class="gr-confetti-canvas" id="gr-confetti-canvas"></canvas>
+          </div>
+        `;
+
+        this._sceneEl     = Utils.DOM.$('#gr-scene',         section);
+        this._giftPhaseEl = Utils.DOM.$('#gr-gift-phase',    section);
+        this._cardPhaseEl = Utils.DOM.$('#gr-card-phase',    section);
+        this._giftBoxEl   = Utils.DOM.$('#gr-gift-box',      section);
+        this._glowEl      = Utils.DOM.$('#gr-gift-glow',     section);
+        this._lidEl       = Utils.DOM.$('#gr-box-lid',       section);
+        this._bowEl       = Utils.DOM.$('#gr-bow',           section);
+        this._canvasEl    = Utils.DOM.$('#gr-confetti-canvas', section);
+        this._trackEl     = Utils.DOM.$('#gr-slider-track',  section);
+        this._handleEl    = Utils.DOM.$('#gr-slider-handle', section);
+        this._fillEl      = Utils.DOM.$('#gr-slider-fill',   section);
+        this._burstEl     = Utils.DOM.$('#gr-burst',         section);
+        this._raysEl      = Utils.DOM.$('#gr-rays',          section);
+
+        this._spawnBgParticles(section);
+        this._buildRays();
+        this._buildEmojiPool();
+        this._buildTapPool();
+        this._bindSlider();
+      },
+
+      _spawnBgParticles(section) {
+        const container = Utils.DOM.$('#gr-bg-particles', section);
+        ['✨','✨','✨','💖','⭐','✦','✨','💫','✨','✦','💖','✨'].forEach((e, i) => {
+          const el = document.createElement('span');
+          el.className = 'gr-bg-sparkle';
+          el.textContent = e;
+          el.style.cssText = [
+            `left:${4 + Math.random() * 92}%`,
+            `animation-duration:${9 + Math.random() * 14}s`,
+            `animation-delay:${i * 1.1 + Math.random() * 3.5}s`,
+            `font-size:${9 + Math.floor(Math.random() * 9)}px`,
+          ].join(';');
+          container.appendChild(el);
+        });
+      },
+
+      _buildRays() {
+        const COUNT = 18;
+        for (let i = 0; i < COUNT; i++) {
+          const ray = document.createElement('div');
+          ray.className = 'gr-ray';
+          const angle = (360 / COUNT) * i;
+          const h     = 140 + Math.random() * 150;
+          ray.style.cssText = `
+            transform: rotate(${angle}deg) translateY(-50%);
+            height: ${h}px;
+            opacity: ${0.35 + Math.random() * 0.4};
+          `;
+          this._raysEl.appendChild(ray);
+        }
+      },
+
+      _bindSlider() {
+        const track  = this._trackEl;
+        const handle = this._handleEl;
+        const fill   = this._fillEl;
+        let dragging  = false;
+        let startX    = 0;
+        let startLeft = 0;
+
+        const maxLeft = () => track.offsetWidth - handle.offsetWidth - 10;
+
+        const applyPct = (pct) => {
+          const clamped = Math.max(0, Math.min(1, pct));
+          handle.style.left = (5 + clamped * maxLeft()) + 'px';
+          fill.style.width  = (clamped * 100) + '%';
+          this._onSliderProgress(clamped);
+          return clamped;
+        };
+
+        handle.addEventListener('pointerdown', (e) => {
+          if (this._sliderDone) return;
+          dragging  = true;
+          startX    = e.clientX;
+          startLeft = handle.offsetLeft;
+          handle.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        });
+
+        handle.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const raw = startLeft + (e.clientX - startX);
+          const pct = applyPct((raw - 5) / maxLeft());
+          if (pct >= 0.97) {
+            dragging = false;
+            this._sliderDone = true;
+            applyPct(1);
+            setTimeout(() => this._onSliderComplete(), 180);
+          }
+        });
+
+        handle.addEventListener('pointerup', () => {
+          if (!dragging) return;
+          dragging = false;
+          const curPct = (handle.offsetLeft - 5) / maxLeft();
+          if (curPct < 0.97) {
+            handle.style.transition = 'left 480ms cubic-bezier(0.34,1.56,0.64,1)';
+            fill.style.transition   = 'width 480ms cubic-bezier(0.34,1.56,0.64,1)';
+            applyPct(0);
+            setTimeout(() => {
+              handle.style.transition = '';
+              fill.style.transition   = '';
+            }, 500);
+          }
+        });
+      },
+
+      _onSliderProgress(pct) {
+        if (!this._glowEl) return;
+        if (pct < 0.01) {
+          this._glowEl.style.opacity   = '';
+          this._glowEl.style.transform = '';
+        } else {
+          this._glowEl.style.opacity   = Math.min(1, 0.35 + pct * 0.65).toFixed(2);
+          this._glowEl.style.transform = `translate(-50%,-50%) scale(${(0.88 + pct * 0.65).toFixed(3)})`;
+        }
+        if (pct > 0.65) {
+          this._giftBoxEl.style.transform = `scale(${(1 + (pct - 0.65) * 0.09).toFixed(3)})`;
+        } else {
+          this._giftBoxEl.style.transform = '';
+        }
+      },
+
+      async _onSliderComplete() {
+        const sliderWrap = this._trackEl.closest('.gr-slider-wrap') ||
+                           this._trackEl.parentElement;
+
+        // 1. Slider fades out
+        sliderWrap.style.transition = 'opacity 400ms ease, transform 400ms ease';
+        sliderWrap.style.opacity    = '0';
+        sliderWrap.style.transform  = 'scale(0.88)';
+        await Utils.Timing.wait(320);
+
+        // 2. Gift box shakes
+        this._giftBoxEl.style.animation = 'none';
+        void this._giftBoxEl.offsetWidth;
+        if (this._glowEl) { this._glowEl.style.opacity = '1'; this._glowEl.style.transform = 'translate(-50%,-50%) scale(1.3)'; }
+        AudioManager.playGiftSound();
+        this._giftBoxEl.classList.add('gr-gift-box--shake');
+        await Utils.Timing.wait(460);
+
+        // 3. Bow unties
+        this._bowEl.classList.add('gr-bow--removed');
+        await Utils.Timing.wait(380);
+
+        // 4. Lid pops open
+        this._lidEl.classList.add('gr-box-lid--open');
+        await Utils.Timing.wait(420);
+
+        // 5. Burst flash + rays
+        this._burstEl.classList.add('gr-burst--fire');
+        this._raysEl.classList.add('gr-rays--visible');
+        this._spawnBurstParticles();
+        await Utils.Timing.wait(220);
+
+        // 6. Launch balloons
+        this._launchBalloons();
+
+        // 7. Start confetti canvas
+        this._startConfetti();
+
+        // 8. Continuous celebration emojis
+        this._running = true;
+        this._emojiActive = true;
+        this._floatEmojis();
+
+        await Utils.Timing.wait(520);
+
+        // 9. Gift phase fades out
+        this._giftPhaseEl.classList.add('gr-gift-phase--hidden');
+        await Utils.Timing.wait(480);
+
+        // 10. Card phase in
+        this._cardPhaseEl.classList.add('gr-card-phase--visible');
+        await Utils.Timing.wait(80);
+
+        // 11. Card rises
+        Utils.DOM.$('#gr-card', this._sceneEl).classList.add('gr-card--risen');
+
+        // Wire card tap
+        const tapCard = Utils.DOM.$('#gr-card', this._sceneEl);
+        tapCard.style.cursor = 'pointer';
+        if (this._tapCardListener) tapCard.removeEventListener('pointerdown', this._tapCardListener);
+        this._tapCardListener = () => this._fireTapBurst();
+        tapCard.addEventListener('pointerdown', this._tapCardListener);
+
+        AnimationManager.markComplete(6);
+      },
+
+      _spawnBurstParticles() {
+        const W  = this._sceneEl.offsetWidth;
+        const H  = this._sceneEl.offsetHeight;
+        const cx = W * 0.5;
+        const cy = H * 0.39;
+        const COLORS = ['#ffd700','#f9a8d4','#c084fc','#ffffff','#fb923c','#60a5fa','#34d399'];
+        for (let i = 0; i < 52; i++) {
+          const el    = document.createElement('div');
+          el.className = 'gr-burst-particle';
+          const angle  = (Math.PI * 2 / 52) * i + (Math.random() - 0.5) * 0.25;
+          const speed  = 55 + Math.random() * 130;
+          const dx     = Math.cos(angle) * speed;
+          const dy     = Math.sin(angle) * speed - 55;
+          const size   = 5 + Math.random() * 9;
+          const dur    = (0.65 + Math.random() * 0.55).toFixed(2);
+          el.style.cssText = [
+            `left:${cx}px`, `top:${cy}px`,
+            `width:${size}px`, `height:${size}px`,
+            `background:${COLORS[Math.floor(Math.random() * COLORS.length)]}`,
+            `--dx:${dx.toFixed(1)}px`, `--dy:${dy.toFixed(1)}px`,
+            `--dur:${dur}s`,
+            `border-radius:${Math.random() > 0.45 ? '50%' : '3px'}`,
+          ].join(';');
+          this._sceneEl.appendChild(el);
+          setTimeout(() => el.remove(), (parseFloat(dur) + 0.1) * 1000);
+        }
+      },
+
+      _launchBalloons() {
+        const BALLOONS = ['🎈','🎈','🎈','🎉','🎊'];
+        const W = this._sceneEl.offsetWidth;
+        BALLOONS.forEach((b, i) => {
+          const el = document.createElement('span');
+          el.className = 'gr-balloon';
+          const size = 24 + Math.floor(Math.random() * 16);
+          const tilt = ((i % 2 === 0 ? 1 : -1) * (5 + Math.random() * 10)).toFixed(1);
+          el.textContent = b;
+          el.style.cssText = [
+            `left:${8 + Math.random() * 84}%`,
+            `bottom:${-10 + Math.random() * 15}%`,
+            `--dur:${7 + Math.random() * 5}s`,
+            `--size:${size}px`,
+            `--tilt:${tilt}deg`,
+            `animation-delay:${i * 0.35 + Math.random() * 0.6}s`,
+          ].join(';');
+          this._sceneEl.appendChild(el);
+          setTimeout(() => el.remove(), 15000);
+        });
+      },
+
+      _buildEmojiPool() {
+        const EMOJIS = ['🎉','💖','⭐','🦷','💫','✨','🎊','❤️'];
+        this._emojiPool = EMOJIS.map(e => {
+          const el = document.createElement('span');
+          el.className = 'gr-emoji-float';
+          el.textContent = e;
+          el.style.fontSize = `${15 + Math.floor(Math.random() * 14)}px`;
+          this._sceneEl.appendChild(el);
+          return { el, busy: false };
+        });
+      },
+
+      _buildTapPool() {
+        const ITEMS = ['✨','✨','💖','⭐','❤️','🌸','✦','💫','🎊','✨','💖','⭐','❤️','✨','💫','✦',
+                       '✨','💖','⭐','❤️','🌸','✦','💫','🎊','✨','💖','⭐','❤️','✨','💫',
+                       '✨','💖','⭐','❤️','🌸','✦','💫','🎊','✨','💖'];
+        this._tapPool = ITEMS.map(e => {
+          const el = document.createElement('span');
+          el.className = 'gr-tap-particle';
+          el.textContent = e;
+          this._sceneEl.appendChild(el);
+          return { el, busy: false };
+        });
+      },
+
+      _fireTapBurst() {
+        const now = Date.now();
+        if (now - this._tapLast < 150) return;
+        this._tapLast = now;
+
+        const card = Utils.DOM.$('#gr-card', this._sceneEl);
+        if (!card) return;
+
+        // Spring bounce
+        card.classList.remove('gr-card--tap');
+        void card.offsetWidth;
+        card.classList.add('gr-card--tap');
+        card.addEventListener('animationend', (e) => {
+          if (e.animationName === 'gr-card-tap') card.classList.remove('gr-card--tap');
+        }, { once: true });
+
+        // Particle burst from card center
+        const rect = card.getBoundingClientRect();
+        const sceneRect = this._sceneEl.getBoundingClientRect();
+        const cx = rect.left - sceneRect.left + rect.width  * 0.5;
+        const cy = rect.top  - sceneRect.top  + rect.height * 0.5;
+
+        const free = this._tapPool.filter(p => !p.busy).slice(0, 16);
+        free.forEach((slot, i) => {
+          slot.busy = true;
+          const el  = slot.el;
+          const angle = (Math.PI * 2 / free.length) * i + (Math.random() - 0.5) * 0.5;
+          const speed = 60 + Math.random() * 90;
+          const dx  = (Math.cos(angle) * speed).toFixed(1);
+          const dy  = (Math.sin(angle) * speed - 30).toFixed(1);
+          const dur = (500 + Math.random() * 400).toFixed(0);
+          el.style.left = cx + 'px';
+          el.style.top  = cy + 'px';
+          el.style.setProperty('--dx', dx + 'px');
+          el.style.setProperty('--dy', dy + 'px');
+          el.style.setProperty('--dur', dur + 'ms');
+          el.classList.remove('gr-tap-particle--active');
+          void el.offsetWidth;
+          el.classList.add('gr-tap-particle--active');
+          setTimeout(() => {
+            el.classList.remove('gr-tap-particle--active');
+            slot.busy = false;
+          }, parseInt(dur) + 80);
+        });
+      },
+
+      _floatEmojis() {
+        if (!this._emojiActive || !this._emojiPool) return;
+        const free = this._emojiPool.filter(p => !p.busy);
+        if (free.length > 0) {
+          const slot = free[Math.floor(Math.random() * free.length)];
+          slot.busy = true;
+          const el  = slot.el;
+          const dur = 1800 + Math.random() * 1200;
+          el.style.left = `${10 + Math.random() * 80}%`;
+          el.style.top  = `${55 + Math.random() * 35}%`;
+          el.style.setProperty('--dur', dur + 'ms');
+          el.classList.remove('gr-emoji-float--active');
+          void el.offsetWidth;
+          el.classList.add('gr-emoji-float--active');
+          setTimeout(() => { el.classList.remove('gr-emoji-float--active'); slot.busy = false; }, dur + 100);
+        }
+        if (this._emojiActive) setTimeout(() => this._floatEmojis(), 480 + Math.random() * 640);
+      },
+
+      _startConfetti() {
+        const canvas = this._canvasEl;
+        const ctx    = canvas.getContext('2d');
+        canvas.width  = this._sceneEl.offsetWidth;
+        canvas.height = this._sceneEl.offsetHeight;
+        const W = canvas.width;
+        const H = canvas.height;
+        const COLORS = ['#ffd700','#f9a8d4','#c084fc','#fff','#fb923c','#60a5fa','#34d399','#facc15','#e879f9','#f472b6'];
+        const pts = [];
+
+        for (let i = 0; i < 80; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 4 + Math.random() * 9;
+          pts.push({
+            x: W * 0.5 + (Math.random() - 0.5) * 60,
+            y: H * 0.38,
+            vx: Math.cos(a) * s,
+            vy: Math.sin(a) * s - 6,
+            w: 5 + Math.random() * 8, h: 4 + Math.random() * 5,
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+            circle: Math.random() < 0.4,
+            g: 0.22 + Math.random() * 0.18,
+            rot: Math.random() * Math.PI * 2,
+            rotV: (Math.random() - 0.5) * 0.2,
+            life: 1,
+          });
+        }
+
+        let last = 0;
+        let spawning = true;
+        setTimeout(() => { spawning = false; }, 6000);
+
+        const tick = (ts) => {
+          if (!this._running) { ctx.clearRect(0,0,W,H); return; }
+          ctx.clearRect(0, 0, W, H);
+
+          if (spawning && ts - last > 110) {
+            last = ts;
+            for (let i = 0; i < 3; i++) {
+              pts.push({
+                x: Math.random() * W, y: -12,
+                vx: (Math.random() - 0.5) * 2.5,
+                vy: 2.5 + Math.random() * 3.5,
+                w: 4 + Math.random() * 8, h: 3 + Math.random() * 5,
+                color: COLORS[Math.floor(Math.random() * COLORS.length)],
+                circle: Math.random() < 0.35,
+                g: 0, rot: Math.random() * Math.PI * 2,
+                rotV: (Math.random() - 0.5) * 0.1,
+                life: 1, rain: true,
+              });
+            }
+          }
+
+          for (let i = pts.length - 1; i >= 0; i--) {
+            const p = pts[i];
+            p.x += p.vx; p.y += p.vy; p.vy += p.g;
+            p.vx *= 0.997; p.rot += p.rotV;
+            if (!p.rain) { p.life -= 0.005; if (p.life <= 0 || p.y > H + 20) { pts.splice(i,1); continue; } }
+            else         { if (p.y > H + 20) { pts.splice(i,1); continue; } }
+            ctx.save();
+            ctx.globalAlpha = p.rain ? 0.9 : p.life;
+            ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            if (p.circle) {
+              ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2); ctx.fill();
+            } else {
+              ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            }
+            ctx.restore();
+          }
+
+          if (!spawning && pts.length === 0) { this._animFrame = null; return; }
+          this._animFrame = requestAnimationFrame(tick);
+        };
+        this._animFrame = requestAnimationFrame(tick);
+      },
+
+      _stopConfetti() {
+        this._running     = false;
+        this._emojiActive = false;
+        if (this._animFrame) { cancelAnimationFrame(this._animFrame); this._animFrame = null; }
+        if (this._canvasEl) {
+          const ctx = this._canvasEl.getContext('2d');
+          ctx.clearRect(0, 0, this._canvasEl.width, this._canvasEl.height);
+        }
+        if (this._emojiPool) {
+          this._emojiPool.forEach(p => { p.el.classList.remove('gr-emoji-float--active'); p.busy = false; });
+        }
+      },
+
+      async enter() {
+        this._sliderDone = false;
+        this._running    = false;
+        // Hard reset all visual state
+        this._giftPhaseEl.classList.remove('gr-gift-phase--hidden');
+        this._cardPhaseEl.classList.remove('gr-card-phase--visible');
+        this._lidEl.classList.remove('gr-box-lid--open');
+        this._bowEl.classList.remove('gr-bow--removed');
+        this._raysEl.classList.remove('gr-rays--visible');
+        this._burstEl.classList.remove('gr-burst--fire');
+        this._giftBoxEl.classList.remove('gr-gift-box--shake');
+        this._giftBoxEl.style.transform = '';
+        this._giftBoxEl.style.animation = '';
+        if (this._glowEl) { this._glowEl.style.opacity = ''; this._glowEl.style.transform = ''; }
+        const card = Utils.DOM.$('#gr-card', this._sceneEl);
+        if (card) { card.classList.remove('gr-card--risen'); }
+        const sliderWrap = this._trackEl?.closest('.gr-slider-wrap') || this._trackEl?.parentElement;
+        if (sliderWrap) { sliderWrap.style.opacity = ''; sliderWrap.style.transform = ''; }
+        if (this._handleEl) this._handleEl.style.left = '5px';
+        if (this._fillEl)   this._fillEl.style.width  = '0%';
+        this._stopConfetti();
+      },
+
+      async leave() { this._stopConfetti(); },
+
+      reset() {
+        this._initialized = false;
+        this._tapCardListener = null;
+        this._stopConfetti();
+      },
+    });
+
+    // ═══════════════════════════════════════════════════════════════
+    // ParticleSystem — shared overlay layer for all floating effects
+    // Foundation phase: stubs only. Effects implemented per section.
+    // ═══════════════════════════════════════════════════════════════
+
+    const ParticleSystem = (() => {
+      const _containers = {
+        particles:  () => document.getElementById('particles-container'),
+        balloons:   () => document.getElementById('balloons-container'),
+        fireworks:  () => document.getElementById('fireworks-container'),
+        sparkles:   () => document.getElementById('sparkles-container'),
+        hearts:     () => document.getElementById('hearts-container'),
+      };
+
+      let _paused = false;
+      let _confetti = null;
+
+      return {
+        /** @returns {void} */
+        init() {
+          EventBus.on('particles:pause',  () => ParticleSystem.pause());
+          EventBus.on('particles:resume', () => ParticleSystem.resume());
+          EventBus.on('confetti:trigger', data => ParticleSystem._fireConfetti(data));
+          const canvas = document.getElementById('confetti-canvas');
+          if (canvas) _confetti = confetti.create(canvas, { resize: true, useWorker: true });
+        },
+
+        /**
+         * Spawn a named effect into the overlay layer.
+         * @param {'balloons'|'hearts'|'sparkles'|'fireworks'|'particles'} effect
+         * @param {Object} [options]
+         */
+        spawn(effect, options = {}) {
+          if (_paused) return;
+          // Stub: log intent. Real implementations added per section.
+          console.log(`[ParticleSystem] spawn: ${effect}`, options);
+        },
+
+        /**
+         * Clear and remove a named effect's elements.
+         * @param {'balloons'|'hearts'|'sparkles'|'fireworks'|'particles'} effect
+         */
+        clear(effect) {
+          const container = _containers[effect]?.();
+          if (container) container.innerHTML = '';
+        },
+
+        /** Pause all particle animations. */
+        pause() { _paused = true; },
+
+        /** Resume particle animations. */
+        resume() { _paused = false; },
+
+        /** Clear all overlay containers. */
+        clearAll() {
+          Object.values(_containers).forEach(fn => { const el = fn(); if (el) el.innerHTML = ''; });
+        },
+
+        /**
+         * Fire canvas-confetti. Respects intensity option.
+         * @param {{ intensity?: 'low'|'medium'|'high' }} [data]
+         */
+        _fireConfetti(data = {}) {
+          if (_paused || Utils.Device.prefersReducedMotion()) return;
+          if (!_confetti) return;
+
+          const configs = {
+            low:    { particleCount: 50,  spread: 60 },
+            medium: { particleCount: 100, spread: 80 },
+            high:   { particleCount: 200, spread: 100 },
+          };
+
+          const cfg = configs[data.intensity ?? 'medium'];
+          _confetti({ ...cfg, origin: { y: 0.6 } });
+        },
+      };
+    })();
+
+    // ═══════════════════════════════════════════════════════════════
+    // App — entry point; wires all modules together in dependency order
+    // ═══════════════════════════════════════════════════════════════
+
+    const App = {
+      async init() {
+        // 1. Preload assets (no-op for now)
+        await AssetManager.preload([]);
+
+        // 2. Reset camera to clean state
+        CameraManager.reset();
+
+        // 3. Bind navigation inputs
+        NavigationManager.bindInputs();
+
+        // 4. Init ParticleSystem (wires EventBus listeners)
+        ParticleSystem.init();
+
+        // 5. Register all 6 section controllers
+        AnimationManager.registerSection(0, Countdown);
+        AnimationManager.registerSection(1, Intro);
+        AnimationManager.registerSection(2, LevelUp);
+        AnimationManager.registerSection(3, Gallery);
+        AnimationManager.registerSection(4, MiniGame);
+        AnimationManager.registerSection(5, Finale);
+        AnimationManager.registerSection(6, GiftReveal);
+
+        // 6. Init ExperienceDirector (wires all EventBus listeners)
+        ExperienceDirector.init();
+
+        // 7. Wire Page Visibility API
+        Utils.Device.onVisibilityChange(({ hidden }) => {
+          hidden ? AnimationManager.pause() : AnimationManager.resume();
+        });
+
+        // 8. Start the experience
+        ExperienceDirector.resume();
+
+        console.log('[App] Ready. Sections:', NavigationManager.total);
+      },
+    };
+
+    document.addEventListener('DOMContentLoaded', () => App.init());
+  </script>
+</body>
+</html>
